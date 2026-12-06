@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: web-hello-lab # Name of the Argo CD Application resource
+  namespace: argocd # Argo CD control-plane namespace
+spec:
+  project: default # Uses the built-in default AppProject for this first lab
+  source:
+    repoURL: https://github.com/developer-vinay/DevSecOps.git # Your GitHub repo URL
+    targetRevision: main # Git branch to watch for changes
+    path: k8s-practice/ArgoCD/sample-app # Path inside the repo containing app YAML files
+  destination:
+    server: https://kubernetes.default.svc # Deploys into the local kind cluster
+    namespace: gitops-lab # Namespace where app resources will be created
+  syncPolicy:
+    automated:
+      prune: true # Deletes cluster resources removed from Git
+      selfHeal: true # Reverts manual cluster edits back to Git state
+    syncOptions:
+      - CreateNamespace=true # Creates gitops-lab namespace automatically if missing
+
+
+# Push to GitHub, Apply, and Test Self-Healing
+# Bash
+# # 1. Commit and push your new files to GitHub so Argo CD can pull them
+# git add k8s-practice/ArgoCD
+# git commit -m "Add Argo CD lab 1 sample app and Application manifest"
+# git push origin main
+
+# # 2. Apply the Argo CD Application manifest to your kind cluster
+# kubectl apply -f k8s-practice/ArgoCD/argocd-apps/Application.yaml
+
+# # 3. Check Argo CD Application status and created workload
+# kubectl get applications -n argocd
+# kubectl get all -n gitops-lab
+
+# # 4. Test selfHeal: manually scale deployment in cluster and watch Argo CD revert it to 2
+# kubectl scale deployment/web-hello -n gitops-lab --replicas=5
+# sleep 10
+# kubectl get deployment/web-hello -n gitops-lab
+# Verification: kubectl get applications -n argocd shows web-hello-lab as Synced and Healthy, and after scaling to 5 manually, selfHeal brings web-hello back to 2 replicas.

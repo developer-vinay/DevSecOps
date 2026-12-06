@@ -1,0 +1,62 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: orders-api-envs # Name of the ApplicationSet controller resource
+  namespace: argocd # Argo CD control-plane namespace
+spec:
+  goTemplate: true # Enables Go template syntax ({{ .env }}, {{ .ns }}) in template below
+  goTemplateOptions: ["missingkey=error"] # Fails fast if a template variable is missing
+  generators:
+    - list:
+        elements:
+          - env: dev
+            ns: orders-dev
+            replicas: "1"
+          - env: prod
+            ns: orders-prod
+            replicas: "2"
+  template:
+    metadata:
+      name: "orders-api-{{ .env }}" # Generates orders-api-dev and orders-api-prod Applications
+      namespace: argocd
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/<YOUR_GITHUB_USERNAME>/DevSecOps.git # Your GitHub repository URL
+        targetRevision: main # Branch tracked by Argo CD
+        path: "k8s-practice/ArgoCD/apps/orders-api/overlays/{{ .env }}" # Points to each env overlay folder
+      destination:
+        server: https://kubernetes.default.svc # Target kind cluster
+        namespace: "{{ .ns }}" # Deploys into orders-dev or orders-prod
+      syncPolicy:
+        automated:
+          prune: true # Removes resources deleted from Git
+          selfHeal: true # Reverts manual drift back to Git state
+        syncOptions:
+          - CreateNamespace=true # Creates target namespace automatically if absent
+
+
+# You do not need to click around in the Argo CD UI to deploy apps: you apply a declarative Application YAML for one app/environment target, or apply an ApplicationSet YAML when you want Argo CD to generate many Application objects at once across environments (dev, stage, prod), folders, or clusters.
+
+# 1. Internal Process: What Happens Behind the Scenes
+# When you apply an Application or ApplicationSet and push a change to Git, Argo CD runs a continuous control loop:
+
+# ApplicationSet Fan-Out (only if using ApplicationSet): The argocd-applicationset-controller reads the ApplicationSet spec, runs its generator (such as a list, git, or cluster generator), substitutes template variables, and creates or updates child Application custom resources in Kubernetes.
+
+# Git Fetch & Manifest Rendering (repo-server): The argocd-repo-server pulls or caches the target Git repository and revision (branch, tag, or commit SHA), then renders the desired Kubernetes YAML—whether from plain manifests, a Kustomize overlay (kustomize build merging base + overlays/<env>), Helm templates + values, or plugins.
+
+# Desired vs. Live State Comparison (application-controller): The argocd-application-controller queries the target Kubernetes cluster's API server for existing resources and compares live state against the rendered Git state.
+
+# Status & Drift Evaluation: It computes two statuses:
+
+# Sync status: Synced (live matches Git) or OutOfSync (diff detected in Git or live cluster).
+
+# Health status: Healthy, Progressing, Degraded, Suspended, or Missing based on resource health rules.
+
+# Reconciliation / Sync Execution: If automated sync is enabled (or triggered manually/via webhook), the controller applies changes to the target cluster and namespace—respecting sync waves, hooks, prune, and selfHeal.
+
+
+# How Overlays, Values, and Namespaces Work Together
+# Overlays & Values: Keep shared definitions in one place (such as a Kustomize base or Helm chart) and put environment differences—like replica counts, image tags, or environment variables—in overlays/dev vs. overlays/prod (or values-dev.yaml vs. values-prod.yaml). Argo CD renders the chosen overlay/values into final Kubernetes manifests before applying them.
+
+# Namespaces: The namespace inside the rendered manifests (or set via Kustomize namespace: / destination.namespace) determines where the workload lives in the cluster. If the namespace does not exist yet, CreateNamespace=true tells Argo CD to create it during sync.

@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-hello # Deployment name managed by Argo CD
+  namespace: gitops-lab # Target namespace for the sample workload
+spec:
+  replicas: 2 # Desired number of running Pods tracked in Git
+  selector:
+    matchLabels:
+      app: web-hello # Matches Pod labels below
+  template:
+    metadata:
+      labels:
+        app: web-hello # Pod label used by Deployment selector and Service selector
+    spec:
+      containers:
+        - name: nginx # Container name inside each Pod
+          image: nginx:1.27.3-alpine # Container image version controlled via Git
+          ports:
+            - containerPort: 80 # Port exposed by nginx inside the container
