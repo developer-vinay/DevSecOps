@@ -1,0 +1,206 @@
+# Real-Time Scenario: ingress + egress Together on orders-api
+# Suppose orders-api (app: orders-api in shop) should:
+
+# Ingress (incoming): Accept connections only from storefront-web (app: storefront-web in shop) on TCP port 5678.
+
+# Egress (outgoing): Connect only to:
+
+# CoreDNS (kube-system, UDP/TCP port 53) so domain lookups work.
+
+# An external endpoint / CIDR (for example, 93.184.216.34/32 on TCP port 443, representing an external payment/webhook endpoint) while blocking arbitrary outbound connections to internal services or random external IPs.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storefront-web
+  namespace: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: storefront-web
+  template:
+    metadata:
+      labels:
+        app: storefront-web
+    spec:
+      containers:
+        - name: web
+          image: hashicorp/http-echo:0.2.3
+          args:
+            - "-text=storefront-ok"
+            - "-listen=:8080"
+          ports:
+            - containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: storefront-svc
+  namespace: shop
+spec:
+  selector:
+    app: storefront-web
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+  namespace: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: orders-api
+  template:
+    metadata:
+      labels:
+        app: orders-api
+    spec:
+      containers:
+        - name: api
+          image: hashicorp/http-echo:0.2.3
+          args:
+            - "-text=orders-api-ok"
+            - "-listen=:5678"
+          ports:
+            - containerPort: 5678
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders-svc
+  namespace: shop
+spec:
+  selector:
+    app: orders-api
+  ports:
+    - protocol: TCP
+      port: 5678
+      targetPort: 5678
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-db
+  namespace: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: shop-db
+  template:
+    metadata:
+      labels:
+        app: shop-db
+    spec:
+      containers:
+        - name: db
+          image: hashicorp/http-echo:0.2.3
+          args:
+            - "-text=db-ok"
+            - "-listen=:5432"
+          ports:
+            - containerPort: 5432
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop-db-svc
+  namespace: shop
+spec:
+  selector:
+    app: shop-db
+  ports:
+    - protocol: TCP
+      port: 5432
+      targetPort: 5432
+---
+# Restricts incoming (ingress) AND outgoing (egress) traffic for orders-api Pods
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orders-api-ingress-egress
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app: orders-api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Only Pods with label app=storefront-web may connect into orders-api on TCP 5678
+    - from:
+        - podSelector:
+            matchLabels:
+              app: storefront-web
+      ports:
+        - protocol: TCP
+          port: 5678
+  egress:
+    # Allow DNS lookups to CoreDNS in kube-system
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Allow orders-api to connect outbound ONLY to shop-db Pods on TCP 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: shop-db
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+# Restricts incoming (ingress) traffic to shop-db Pods to ONLY app=orders-api on TCP 5432
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: shop-db-ingress-only
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app: shop-db
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: orders-api
+      ports:
+        - protocol: TCP
+          port: 5432
+
+# kubectl apply -f shop-full-stack.yaml
+# kubectl wait --for=condition=ready pod -l app=storefront-web -n shop --timeout=60s
+# kubectl wait --for=condition=ready pod -l app=orders-api -n shop --timeout=60s
+# kubectl wait --for=condition=ready pod -l app=shop-db -n shop --timeout=60s
+
+# # 1. Allowed ingress: storefront-web -> orders-svc:5678
+# kubectl exec -n shop deploy/storefront-web -- wget -qO- --timeout=3 http://orders-svc:5678
+
+# # 2. Blocked ingress: shop-db -> orders-svc:5678 (no app=storefront-web label)
+# kubectl exec -n shop deploy/shop-db -- wget -qO- --timeout=3 http://orders-svc:5678 || echo "Ingress blocked as expected"
+
+# # 3. Allowed egress: orders-api -> shop-db-svc:5432
+# kubectl exec -n shop deploy/orders-api -- wget -qO- --timeout=3 http://shop-db-svc:5432
+
+# # 4. Blocked egress: orders-api -> storefront-svc:80
+# kubectl exec -n shop deploy/orders-api -- wget -qO- --timeout=3 http://storefront-svc:80 || echo "Egress blocked as expected"

@@ -1,0 +1,14 @@
+Real-Time Scenario: Splitting Infrastructure Routing from App Team Routes
+
+In classic Ingress, one object mixes cluster-wide proxy/TLS/port settings with application paths, and advanced features (like traffic splitting/canary weights, header/query matching, and cross-namespace routing) rely heavily on controller-specific annotations. With Gateway API, your infrastructure/platform team owns the GatewayClass and Gateway (ports, listeners, TLS), while application teams own HTTPRoutes in their namespaces to route traffic to their Services.
+
+1. Core Gateway API Concepts & How They Interlink
+GatewayClass (Cluster-scoped): Defines a class of gateways backed by a specific controller (spec.controllerName), similar in spirit to IngressClass.
+
+Gateway (Namespaced): Requests a concrete network entry point/load balancer/proxy instance (listeners, protocol like HTTP/HTTPS, port, hostname, TLS), referencing a GatewayClass.
+
+HTTPRoute (Namespaced): Defines Layer 7 HTTP routing rules—matching hostnames, path prefixes/exact paths, headers, or query params, and forwarding traffic via backendRefs to one or more Services (including weighted traffic splitting).
+
+Cross-Namespace Binding (ReferenceGrant): By default, an HTTPRoute in namespace shop cannot target a Service in another namespace unless explicitly permitted (e.g., via a ReferenceGrant or allowed from namespaces on the Gateway listener).
+
+Interlink with Service, Deployment, CNI, and NetworkPolicy: HTTPRoute still sends traffic to a Service (ClusterIP), which load-balances across Pods wired by your CNI—and if you use NetworkPolicy, remember to allow traffic from the gateway proxy Pods to your app Pods.

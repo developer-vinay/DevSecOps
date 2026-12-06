@@ -1,0 +1,48 @@
+# nfs: mount an EXISTING NFS server's export. Gives ReadWriteMany (many Pods/nodes at once)
+# You must already have an NFS server running. Change server and path below to match yours.
+---
+apiVersion: v1
+kind: PersistentVolume              # a piece of storage registered in the cluster (admin side)
+metadata:
+  name: nfs-pv
+spec:
+  capacity:
+    storage: 5Gi                    # size label used for matching claims (NFS does not enforce it)
+  accessModes: ["ReadWriteMany"]    # many nodes can read and write
+  persistentVolumeReclaimPolicy: Retain   # keep the data on the server when the PVC is deleted
+  storageClassName: ""              # empty = no dynamic provisioning, this PV is matched manually
+  nfs:
+    server: 10.0.0.5                # IP or DNS name of the NFS server
+    path: /exports/data             # exported folder on that server
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nfs-pvc
+spec:
+  accessModes: ["ReadWriteMany"]    # must be satisfiable by the PV
+  storageClassName: ""              # must also be empty so it does not use the default class
+  volumeName: nfs-pv                # bind to that specific PV
+  resources:
+    requests:
+      storage: 5Gi                  # must be <= PV capacity
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nfs-demo
+spec:
+  volumes:
+    - name: shared
+      persistentVolumeClaim:
+        claimName: nfs-pvc
+  containers:
+    - name: app
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "hostname >> /shared/who.txt; cat /shared/who.txt; sleep 3600"]
+      volumeMounts:
+        - name: shared
+          mountPath: /shared
+
+# You can also skip the PV/PVC and put "nfs: {server, path}" directly under spec.volumes in the Pod.
+# Pods on any node write to the same share, so running two Pods shows both hostnames in who.txt.

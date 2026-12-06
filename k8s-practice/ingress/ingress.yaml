@@ -1,0 +1,184 @@
+
+# An Ingress is a Layer 7 (HTTP/HTTPS) routing rule object in Kubernetes that tells an Ingress Controller how to direct external web requests to internal Services based on hostname, URL path, and TLS/HTTPS settings.
+
+
+# What Ingress Overcomes:
+# Lets many hostnames and paths share one entry point (typically one Ingress Controller exposed via a single LoadBalancer or node entry).
+# Routes at Layer 7 (Host and path), not just Layer 4 (IP:port).
+# Centralizes TLS/HTTPS termination using Kubernetes TLS Secrets.
+
+
+apiVersion: apps/v1 # Deployment API group
+kind: Deployment # Runs replica Pods for the web storefront
+metadata:
+  name: storefront-web # Deployment name
+  namespace: shop # Namespace scope
+spec:
+  replicas: 2 # Two storefront Pods for availability
+  selector:
+    matchLabels:
+      app: storefront-web # Matches Pods with label app=storefront-web
+  template:
+    metadata:
+      labels:
+        app: storefront-web # Pod label matched by Deployment and Service selectors
+    spec:
+      containers:
+        - name: web # Container name
+          image: nginx:1.24 # Web server image
+          ports:
+            - containerPort: 80 # Container port exposed by Nginx
+---
+apiVersion: v1 # Core API group for Service
+kind: Service # Gives storefront-web Pods a stable internal ClusterIP and DNS name
+metadata:
+  name: storefront-svc # Internal DNS name: storefront-svc.shop.svc.cluster.local
+  namespace: shop # Same namespace as storefront-web Pods
+spec:
+  type: ClusterIP # Internal cluster-only Service
+  selector:
+    app: storefront-web # Routes traffic to ready storefront-web Pods
+  ports:
+    - protocol: TCP # TCP transport
+      port: 80 # Service port targeted by Ingress
+      targetPort: 80 # Target container port on storefront-web Pods
+---
+apiVersion: apps/v1 # Deployment API group
+kind: Deployment # Runs replica Pods for the orders service
+metadata:
+  name: orders-api # Deployment name
+  namespace: shop # Namespace scope
+spec:
+  replicas: 2 # Two orders Pods for load balancing
+  selector:
+    matchLabels:
+      app: orders-api # Matches Pods with label app=orders-api
+  template:
+    metadata:
+      labels:
+        app: orders-api # Pod label matched by Deployment and Service selectors
+    spec:
+      containers:
+        - name: api # Container name
+          image: hashicorp/http-echo:0.2.3 # Lightweight HTTP test app
+          args:
+            - "-text=orders-api-ok" # Response text returned for verification
+            - "-listen=:5678" # Container listen port
+          ports:
+            - containerPort: 5678 # Container port exposed by http-echo
+---
+apiVersion: v1 # Core API group for Service
+kind: Service # Gives orders-api Pods a stable internal ClusterIP and DNS name
+metadata:
+  name: orders-svc # Internal DNS name: orders-svc.shop.svc.cluster.local
+  namespace: shop # Same namespace as orders-api Pods
+spec:
+  type: ClusterIP # Internal cluster-only Service
+  selector:
+    app: orders-api # Routes traffic to ready orders-api Pods
+  ports:
+    - protocol: TCP # TCP transport
+      port: 80 # Service port targeted by Ingress
+      targetPort: 5678 # Maps Service port 80 to container port 5678
+---
+apiVersion: networking.k8s.io/v1 # Networking v1 API group
+kind: Ingress # Defines host/path routing and TLS termination at the Ingress controller
+metadata:
+  name: shop-gateway-ingress # Ingress resource name
+  namespace: shop # Namespace scope
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true" # Redirects plain HTTP requests to HTTPS when supported
+spec:
+  ingressClassName: nginx # Targets the nginx Ingress controller
+  defaultBackend: # Fallback destination if no host/path rule matches
+    service:
+      name: storefront-svc # Fallback Service name
+      port:
+        number: 80 # Fallback Service port
+  tls: # Terminates HTTPS for listed hosts using shop-tls-cert
+    - hosts:
+        - shop.example.com # Host covered by certificate
+        - admin.shop.example.com # Second host covered by certificate
+      secretName: shop-tls-cert # TLS Secret in the 'shop' namespace
+  rules: # Host and path routing rules
+    - host: shop.example.com # Matches requests with Host: shop.example.com
+      http:
+        paths:
+          - path: /orders # Matches /orders prefix and subpaths
+            pathType: Prefix
+            backend:
+              service:
+                name: orders-svc # Routes /orders traffic to orders-svc
+                port:
+                  number: 80
+          - path: / # Matches remaining paths under shop.example.com
+            pathType: Prefix
+            backend:
+              service:
+                name: storefront-svc # Routes root/other traffic to storefront-svc
+                port:
+                  number: 80
+    - host: admin.shop.example.com # Second virtual hostname on the same Ingress
+      http:
+        paths:
+          - path: / # Root path for admin host
+            pathType: Prefix
+            backend:
+              service:
+                name: storefront-svc # Target Service for admin host
+                port:
+                  number: 80
+
+
+# Recap of What We Have Done So Far
+# Here is the end-to-end process covered across our session:
+
+# Deep-dived into LoadBalancer and ExternalName Services: Covered how LoadBalancer provisions an external load balancer for external traffic (and externalTrafficPolicy options) while ExternalName maps an internal DNS name to an external domain via a CNAME record without kube-proxy endpoints.
+
+# Explored Ingress internals and routing: Reviewed how Ingress defines Layer 7 host/path rules and TLS termination while an Ingress Controller watches Ingress objects and routes traffic to internal ClusterIP Services.
+
+# Clarified DNS and local /etc/hosts usage: Separated internal cluster DNS (<service>.<namespace>.svc.cluster.local) from external Ingress hostnames (shop.example.com, admin.shop.example.com) and local /etc/hosts entries.
+
+# Installed ingress-nginx on kind: Confirmed the ingress-nginx-controller Pod is running in the ingress-nginx namespace.
+
+# Created a valid TLS Secret (shop-tls-cert): Generated a local PEM certificate and private key (tls.crt and tls.key) with openssl and updated shop-tls-cert in the shop namespace so the PEM warning was resolved.
+
+# Applied ingress.yaml and tested with kubectl port-forward: Created storefront-web, storefront-svc, orders-api, orders-svc, and shop-gateway-ingress in shop, forwarded 127.0.0.1:8443 -> 443 on svc/ingress-nginx-controller, and verified HTTPS routing with curl.
+
+
+#install ingress-nginx on kind cluster
+# kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
+
+# kubectl wait --namespace ingress-nginx \
+#   --for=condition=ready pod \
+#   --selector=app.kubernetes.io/component=controller \
+#   --timeout=120s
+
+# openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+#   -keyout tls.key \
+#   -out tls.crt \
+#   -subj "/CN=shop.example.com/O=local-dev" \
+#   -addext "subjectAltName=DNS:shop.example.com,DNS:admin.shop.example.com"
+
+# kubectl create namespace shop --dry-run=client -o yaml | kubectl apply -f -
+# kubectl create secret tls shop-tls-cert -n shop \
+#   --cert=tls.crt \
+#   --key=tls.key \
+#   --dry-run=client -o yaml | kubectl apply -f -
+
+# kubectl apply -f shop-ingress.yaml
+# kubectl get svc -n ingress-nginx
+# kubectl get ingress shop-gateway-ingress -n shop
+#kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 8443:443
+# Test HTTPS Routing & Clean Up Local Cert Files
+# Bash
+# curl -k --resolve shop.example.com:8443:127.0.0.1 https://shop.example.com:8443/
+# curl -k --resolve shop.example.com:8443:127.0.0.1 https://shop.example.com:8443/orders
+
+# rm -f tls.crt tls.key
+# ls -la tls.crt tls.key
+
+# 3.Choose between recreating with port mappings or using kubectl port-forward:2 min.Recreate the cluster with kind-cluster.yaml if you want standard ports 80 and 443 on 127.0.0.1, or keep the cluster and forward a local port (such as 8443:443) to the ingress-nginx-controller Service.Verification: 
+
+# Either curl -k --resolve shop.example.com:443:127.0.0.1 [https://shop.example.com/](https://shop.example.com/) succeeds on port 443 (after recreating with port mappings), 
+# or curl -k --resolve shop.example.com:8443:127.0.0.1 [https://shop.example.com:8443/](https://shop.example.com:8443/) succeeds through an active kubectl port-forward.

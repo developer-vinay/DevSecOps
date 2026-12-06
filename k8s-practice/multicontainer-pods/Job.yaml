@@ -1,0 +1,30 @@
+
+# 2. Job: Real Purpose & Real-Time Scenarios
+# Real purpose: A Job solves the "do this finite piece of work, make sure it actually finishes cleanly, and retry if it crashes—then stop" problem. A Deployment is built to keep a server running forever; if a Deployment runs a one-time script that exits 0, Kubernetes treats that exit as a crash/stop and keeps recreating Pods forever. A Job understands completion (exit 0 = mission accomplished).
+
+# Real-Time Scenarios
+# Database Schema Migration Before a Release: Before rolling out checkout-api v2.4, your pipeline runs a Job to add a new column or index to PostgreSQL. If the database blips mid-migration and the container exits 1, Kubernetes retries according to backoffLimit; once it exits 0, the Job marks Complete and stops spending compute.
+
+# One-Off Backfill, Report Generation, or Security Scan: Re-indexing historical records, generating an end-of-quarter compliance CSV, or running a one-shot image/config check across a batch of items (completions + parallelism).
+
+# Why you don't use a Deployment here: A Deployment fights to keep replicas running continuously rather than recognizing that a batch task finished.
+
+
+
+
+apiVersion: batch/v1 # Jobs belong to batch/v1
+kind: Job # Runs a finite task to completion
+metadata:
+  name: orders-db-migration # Name of the one-off migration Job
+spec:
+  completions: 1 # Needs 1 successful run to mark the Job complete
+  parallelism: 1 # Runs 1 Pod at a time (critical for sequential DB migrations)
+  backoffLimit: 2 # Retries up to 2 times if the migration Pod fails before giving up
+  activeDeadlineSeconds: 120 # Hard timeout (seconds): kills the Job if a migration hangs forever
+  template:
+    spec:
+      restartPolicy: Never # Creates a new Pod on failure so failed Pod logs stay distinct
+      containers:
+        - name: migrator # Container running the migration task
+          image: busybox:1.36 # Stand-in for migration CLI/script container
+          command: ["/bin/sh", "-c", "echo 'Checking DB lock...'; sleep 2; echo 'Applying schema v42...'; sleep 2; echo 'Migration succeeded (exit 0)'"] # Exits 0 on success

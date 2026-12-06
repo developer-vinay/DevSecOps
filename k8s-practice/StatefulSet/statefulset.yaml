@@ -1,0 +1,81 @@
+# StatefulSet Exists (and How It Interlinks with Other Objects)
+# Stable, Ordinal Pod Identities: Pods are created in order (<name>-0, <name>-1, <name>-2) and deleted/scaled down in reverse order (<name>-2 before <name>-1, <name>-0), with each Pod keeping its ordinal name across rescheduling.
+
+# Headless Service (clusterIP: None): A StatefulSet pairs with a headless Service (spec.clusterIP: None) so each Pod gets a predictable DNS address (<pod-name>.<headless-svc-name>.<namespace>.svc.cluster.local), allowing replicas to discover peers or elect a primary/replica cleanly.
+
+# volumeClaimTemplates: Generates a separate PersistentVolumeClaim for each Pod ordinal (e.g., data-shop-db-0, data-shop-db-1), so when shop-db-0 restarts or moves nodes, it reattaches to data-shop-db-0 rather than sharing or losing another replica's disk.
+
+# Interlink with StorageClass, Secrets, and Probes: volumeClaimTemplates use your cluster's StorageClass (or default SC) to provision per-Pod storage, Secrets inject database credentials, and startupProbe / readinessProbe keep traffic or primary promotion away from replicas until initialization/replication sync finishes.
+
+
+# volumes + volumeMounts (Pod-level): In a Pod or Deployment, you write a volumes: block once and mount it into the container with volumeMounts:. If a Deployment has 3 replicas and points to one PVC, all 3 Pods share that same PVC.
+
+# volumeClaimTemplates (StatefulSet-level): Because database replicas (shop-db-0, shop-db-1) each hold their own state/data files, they should not overwrite one another on a single shared disk. Instead of writing 3 separate PVC YAML files by hand, volumeClaimTemplates tells the StatefulSet controller: "Whenever you create Pod shop-db-0, automatically create data-shop-db-0 from this template; when you create shop-db-1, create data-shop-db-1."
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop-db-headless
+  namespace: shop
+spec:
+  clusterIP: None # Headless Service gives each StatefulSet Pod a stable DNS record
+  selector:
+    app: shop-db
+  ports:
+    - name: tcp-data
+      port: 6379
+      targetPort: 6379
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: shop-db
+  namespace: shop
+spec:
+  serviceName: shop-db-headless # Binds StatefulSet Pod DNS to this headless Service
+  replicas: 2
+  selector:
+    matchLabels:
+      app: shop-db
+  template:
+    metadata:
+      labels:
+        app: shop-db
+    spec:
+      containers:
+        - name: db
+          image: busybox:1.36
+          command:
+            - "/bin/sh"
+            - "-c"
+            - "echo \"Pod=$(hostname) Time=$(date)\" >> /var/lib/data/state.log; sleep 3600"
+          ports:
+            - containerPort: 6379
+              name: tcp-data
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
+
+# kubectl apply -f shop-statefulset.yaml
+# kubectl rollout status statefulset/shop-db -n shop --timeout=90s
+# kubectl get statefulset,svc,pods,pvc -n shop -l app=shop-db -o wide
+# kubectl exec -n shop shop-db-0 -- cat /var/lib/data/state.log
+
+# # Delete Pod shop-db-0 and watch it recreate with the same name and PVC
+# kubectl delete pod shop-db-0 -n shop
+# kubectl wait --for=condition=ready pod/shop-db-0 -n shop --timeout=60s
+# kubectl exec -n shop shop-db-0 -- cat /var/lib/data/state.log
+
+# # Clean up test StatefulSet, headless Service, and PVCs
+# kubectl delete -f shop-statefulset.yaml
+# kubectl delete pvc -n shop -l app=shop-db
+# Verification: Pods appear as shop-db-0 and shop-db-1, each with its own PVC (data-shop-db-0, data-shop-db-1), and after deleting shop-db-0, the recreated shop-db-0 retains its earlier /var/lib/data/state.log entry.

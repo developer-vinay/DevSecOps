@@ -1,0 +1,41 @@
+replicas: 2
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    nodeTaintsPolicy: Honor
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: metrics-server
+
+pdb:
+  enabled: true
+  maxUnavailable: 1
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 200Mi
+  limits:
+    memory: 512Mi
+
+args:
+  - --kubelet-insecure-tls
+  - --kubelet-preferred-address-types=InternalIP,ExternalIP,Hostname
+
+
+
+# 1. What Was the Issue?
+# There were two main roadblocks along the way:
+
+# Kubelet TLS / Missing IP SANs (x509 Error): When metrics-server was deployed with strict TLS verification (insecureTLS: false) and the cluster CA mounted, the Pods ran but stayed 0/1 Ready because scraping https://<node-ip>:10250/metrics/resource failed with x509: cannot validate certificate for <IP> because it doesn't contain any IP SANs (172.18.0.2, 172.18.0.3, 172.18.0.4). On kind, default kubelet serving certificates lack those container IP SANs unless serverTLSBootstrap: true and CSR approvals are configured.
+
+# Pod Scheduling Stuck in Pending (FailedScheduling): When rolling out 2 replicas with topologySpreadConstraints (maxSkew: 1, whenUnsatisfiable: DoNotSchedule), a replica stayed Pending because kind-control-plane had an untolerated taint and the worker nodes didn't satisfy the strict spread constraint across the 3-node cluster.
+
+# 2. How We Solved It
+# Switched to the non-tls Lab Setup (--kubelet-insecure-tls): For local kind testing, we configured metrics-server with --kubelet-insecure-tls so it could scrape the kind kubelets immediately without getting blocked by kind's missing IP SANs (keeping CA-signed certs + serverTLSBootstrap for production clusters).
+
+# Adjusted topologySpreadConstraints: We updated the spread constraint to honor node taints (nodeTaintsPolicy: Honor) and set whenUnsatisfiable: ScheduleAnyway so extra replicas wouldn't get stuck Pending.
+
+# Completed the Helm Rollout: After re-applying the updated values via helm upgrade --install, the rollout finished and both metrics-server Pods reached 1/1 Running in kube-system.

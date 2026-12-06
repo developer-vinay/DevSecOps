@@ -1,0 +1,54 @@
+# argocd-kind-values.yaml
+global:
+  domain: localhost:8080 # Matches local port-forwarding access
+
+server:
+  replicas: 1 # Single replica fits lightweight local kind resource limits
+
+controller:
+  replicas: 1 # Single application controller for local testing
+
+repoServer:
+  replicas: 1 # Renders Helm, Kustomize, and YAML manifests locally
+
+
+
+# # 1. Add and update the Argo Helm repository
+# helm repo add argo https://argoproj.github.io/argo-helm
+# helm repo update
+
+# # 2. Install Argo CD into the argocd namespace
+# helm upgrade --install argocd argo/argo-cd \
+#   --namespace argocd \
+#   --create-namespace \
+#   -f argocd-kind-values.yaml
+
+# # 3. Verify pods and Helm release status
+# helm status argocd -n argocd
+# kubectl get pods -n argocd
+
+
+# Access the Argo CD UI & Log In
+# By default, argocd-server is a ClusterIP service, so kubectl port-forward is the easiest way to reach it on kind:
+
+# Bash
+# # 1. Decode the initial admin password (username is: admin)
+# kubectl -n argocd get secret argocd-initial-admin-secret \
+ #-o jsonpath="{.data.password}" | base64 -d && echo
+
+# # 2. Forward local port 8080 to argocd-server port 443
+# kubectl port-forward svc/argocd-server -n argocd 8080:443
+
+# Open https://localhost:8080 (accept the self-signed TLS warning in your browser), sign in with admin and the password from step 1, and change the password once logged in.
+
+
+# Clean Up When Done
+# Bash
+# # If installed via Official YAML:
+# kubectl delete -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+# kubectl delete namespace argocd
+
+# # Or if installed via Helm:
+# helm uninstall argocd -n argocd
+# kubectl delete namespace argocd
+# Verification: kubectl get ns argocd returns NotFound once namespace deletion completes.

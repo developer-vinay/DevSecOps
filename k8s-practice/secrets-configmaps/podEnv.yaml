@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test
+  namespace: test
+spec:
+  containers:
+    - name: pod
+      image: nginx:1.27
+      envFrom:
+        - configMapRef:
+            name: backend-config
+        - secretRef:
+            name: backend-secret
+      env:
+        - name: NAME2
+          valueFrom:
+            configMapKeyRef:
+              name: backend-config
+              key: NAME
+        - name: PASSWORD2
+          valueFrom:
+            secretKeyRef:
+              name: backend-secret
+              key: password
+  

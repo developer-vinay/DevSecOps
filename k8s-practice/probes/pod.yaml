@@ -1,0 +1,58 @@
+# A probe is a periodic health check executed by the kubelet on the worker node against a container using an HTTP GET, TCP socket, or exec command.
+
+# Startup Probe (startupProbe): Runs first when a slow-starting container boots, pausing liveness and readiness checks until it succeeds so early boot delays don't trigger premature restarts.
+
+# Liveness Probe (livenessProbe): Checks whether an already-started container is healthy or deadlocked; if it fails past failureThreshold, the kubelet kills and restarts the container.
+
+# Readiness Probe (readinessProbe): Checks whether a container is ready to serve traffic; if it fails, Kubernetes removes the Pod's IP from matching Service endpoints (EndpointSlices) without restarting the container, stopping traffic until it recovers.
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+  namespace: shop
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: orders-api
+  template:
+    metadata:
+      labels:
+        app: orders-api
+    spec:
+      containers:
+        - name: api
+          image: hashicorp/http-echo:0.2.3
+          args:
+            - "-text=orders-api-ok"
+            - "-listen=:5678"
+          ports:
+            - containerPort: 5678
+          startupProbe:
+            tcpSocket:
+              port: 5678
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            tcpSocket:
+              port: 5678
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            tcpSocket:
+              port: 5678
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 2
+
+# In real applications, expose dedicated HTTP routes like /healthz for liveness and /ready for readiness—avoid tying liveness to external dependencies like a shared database so a brief database blip doesn't restart every app Pod at once.
+
+# 3. Commands to Apply & Inspect Probe Behavior
+# Bash
+# kubectl apply -f orders-probes.yaml
+# kubectl rollout status deploy/orders-api -n shop
+# kubectl get pods -n shop -o wide
+# kubectl describe pod -n shop -l app=orders-api

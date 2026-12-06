@@ -1,0 +1,68 @@
+# Purpose of a CRD (apprelease-crd.yaml)
+# Extends the Kubernetes REST API without running a separate API server: Once registered, clients (kubectl, automation scripts, GitOps tools) can perform standard CRUD operations (get, create, update, delete) against your custom type.
+
+# Defines API naming, scoping, and versioning: Sets the API group, scope (Namespaced or Cluster), names (plural, singular, kind, shortNames), and versions (served and storage flags).
+
+# Enforces schema and field validation (openAPIV3Schema): Checks data types, required fields, ranges (minimum/maximum), string lengths, allowed values (enum), or CEL rules (x-kubernetes-validations) at API request time so invalid manifests are rejected before being saved.
+
+# Enables subresources (status and scale):
+
+# status splits /status updates from spec edits, letting controllers report observed state without overwriting user spec changes (and supporting separate RBAC permissions).
+
+# scale links custom replica paths so tools like kubectl scale or HorizontalPodAutoscaler can scale the custom resource.
+
+
+
+
+
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  # Must follow the exact format: <plural>.<group>
+  name: appreleases.platform.example.com
+spec:
+  # API group under which custom resources of this kind are served
+  group: platform.example.com
+  # Namespaced means instances live inside a namespace (like shop); use Cluster for cluster-wide
+  scope: Namespaced
+  names:
+    plural: appreleases       # Used in URLs and `kubectl get appreleases`
+    singular: apprelease      # Singular resource name
+    kind: AppRelease          # Exact Kind name written in custom resource YAML manifests
+    shortNames:
+      - ar                    # Shorthand alias for kubectl commands (e.g., `kubectl get ar`)
+  versions:
+    - name: v1alpha1          # API version string (e.g., apiVersion: platform.example.com/v1alpha1)
+      served: true            # API server accepts/serves requests for this version
+      storage: true           # Version persisted in etcd (exactly one version must be storage: true)
+      subresources:
+        status: {}            # Separates /status updates from spec edits so controllers can track state
+        scale:
+          specReplicasPath: .spec.replicas       # Maps `kubectl scale --replicas=...` to this field
+          statusReplicasPath: .status.replicas # Maps current/status replica count for scale subresource
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: ["spec"]  # Rejects any AppRelease manifest missing `spec`
+          properties:
+            spec:
+              type: object
+              required: ["image", "replicas", "tier"] # All three fields are mandatory
+              properties:
+                image:
+                  type: string
+                  minLength: 1                         # Rejects empty strings ""
+                replicas:
+                  type: integer
+                  minimum: 1                           # Rejects 0 or negative numbers
+                  maximum: 20                          # Rejects values greater than 20
+                tier:
+                  type: string
+                  enum: ["frontend", "backend", "worker"] # Allows only these exact strings
+            status:
+              type: object
+              properties:
+                replicas:
+                  type: integer
+                phase:
+                  type: string

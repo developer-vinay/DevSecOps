@@ -1,0 +1,100 @@
+apiVersion: apps/v1 # Uses the stable apps/v1 API group for Deployment controllers
+kind: Deployment # Manages ReplicaSets and Pods for the current live (Blue) version
+metadata:
+  name: checkout-blue # Name of the Blue Deployment
+  labels:
+    app: checkout # Identifies this Deployment as part of the checkout workload
+    version: blue # Marks this Deployment as the Blue environment
+spec:
+  replicas: 3 # Keeps 3 Blue Pods running to serve current production traffic
+  selector:
+    matchLabels:
+      app: checkout # Selects Pods with app=checkout
+      version: blue # Selects only Pods tagged version=blue
+  template:
+    metadata:
+      labels:
+        app: checkout # Pod label matched by Service/Deployment selectors
+        version: blue # Pod label that links Blue Pods to checkout-blue and active Blue traffic
+    spec:
+      containers:
+        - name: checkout-app # Container name inside each Blue Pod
+          image: nginx:1.24 # Current live container image (Blue)
+          ports:
+            - containerPort: 80 # Port the container listens on inside the Pod
+          readinessProbe:
+            httpGet:
+              path: / # HTTP path checked to confirm the container is ready for traffic
+              port: 80
+            initialDelaySeconds: 2 # Waits 2s after container start before first probe
+            periodSeconds: 5 # Checks readiness every 5s
+---
+apiVersion: apps/v1 # Stable API group for the Green Deployment
+kind: Deployment # Manages ReplicaSets and Pods for the new (Green) version
+metadata:
+  name: checkout-green # Name of the Green Deployment
+  labels:
+    app: checkout # Identifies this Deployment as part of the checkout workload
+    version: green # Marks this Deployment as the Green environment
+spec:
+  replicas: 3 # Spins up 3 full Green Pods in parallel before switching traffic
+  selector:
+    matchLabels:
+      app: checkout
+      version: green # Selects only Pods tagged version=green
+  template:
+    metadata:
+      labels:
+        app: checkout
+        version: green # Pod label that links Green Pods to checkout-green and cutover traffic
+    spec:
+      containers:
+        - name: checkout-app
+          image: nginx:1.25 # New target container image (Green)
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: / # Verifies Green container responds cleanly before traffic cutover
+              port: 80
+            initialDelaySeconds: 2
+            periodSeconds: 5
+---
+apiVersion: v1 # Core v1 API group for Service objects
+kind: Service # Provides a stable virtual IP and DNS name in front of matching Pods
+metadata:
+  name: checkout-svc # Stable Service name used by callers or an Ingress rule
+spec:
+  type: ClusterIP # Exposes a cluster-internal IP (or pair with an Ingress for external HTTP/HTTPS)
+  selector:
+    app: checkout # Must match Pod labels on the target environment
+    version: blue # Starts pointing at Blue Pods; changing this to "green" switches live traffic
+  ports:
+    - name: http # Named port definition for clarity and multi-port clarity
+      protocol: TCP # Transport protocol
+      port: 80 # Port exposed by checkout-svc to internal clients / Ingress
+      targetPort: 80 # Port on the matching Pod container where traffic is delivered
+
+
+# Verification: Run kubectl get endpoints checkout-svc (or kubectl get endpointslice -l kubernetes.io/service-name=checkout-svc) and confirm the backend Pod IPs match only the checkout-blue Pods.
+# 2. Smoke-Test Green Before Switching Users
+# Run a temporary test Pod inside the cluster to hit the Green Pods directly via their label before changing checkout-svc:
+
+# Bash
+# GREEN_IP=$(kubectl get pods -l app=checkout,version=green -o jsonpath='{.items[0].status.podIP}')
+# kubectl run smoke-test --rm -it --restart=Never --image=curlimages/curl -- curl -s http://${GREEN_IP}:80 | head -n 5
+# Verification: The curl output returns the expected nginx:1.25 response without errors.
+
+# 3. Switch Live Traffic from Blue to Green
+# Patch the Service selector so version changes from blue to green:
+
+# Bash
+# kubectl patch svc checkout-svc -p '{"spec":{"selector":{"version":"green"}}}'
+# Verification: Run kubectl describe svc checkout-svc and check Endpoints:—they now list the checkout-green Pod IPs instead of checkout-blue.
+
+# 4. Instant Rollback (If Green Fails in Production)
+# If issues appear after cutover, switch version right back to blue while Blue Pods are still warm:
+
+# Bash
+# kubectl patch svc checkout-svc -p '{"spec":{"selector":{"version":"blue"}}}'
+# Verification: kubectl describe svc checkout-svc shows Endpoints: pointing back to the checkout-blue Pods immediately. Once Green is confirmed healthy and settled, you can scale checkout-green or checkout-blue (kubectl scale deploy/checkout-blue --replicas=0) to save cluster CPU and memory.

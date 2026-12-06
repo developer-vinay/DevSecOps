@@ -1,0 +1,31 @@
+# emptyDir: scratch space that lives and dies with the Pod
+apiVersion: v1                      # API version for core objects (Pod, ConfigMap, Secret, PVC...)
+kind: Pod                           # the type of object we are creating
+metadata:
+  name: emptydir-demo               # Pod name, used in kubectl commands
+spec:
+  volumes:                          # volumes are declared at POD level, shared by all containers
+    - name: scratch-disk            # a label. volumeMounts refer to this exact name
+      emptyDir: {}                  # {} = defaults: empty folder on the node's disk
+    - name: scratch-ram             # second volume, different label
+      emptyDir:
+        medium: Memory              # use tmpfs (RAM) instead of disk. Counts toward container memory limit
+        sizeLimit: 64Mi             # max size. If exceeded, the Pod is evicted
+  containers:
+    - name: app                     # container name, used with kubectl exec -c app
+      image: busybox:1.36           # tiny image with sh, touch, df
+      command: ["/bin/sh", "-c", "touch /disk/a.txt /ram/b.txt; df -h /disk /ram; sleep 3600"]
+      #  touch ...  -> creates one file in each volume
+      #  df -h ...  -> shows the filesystem type; /ram will show tmpfs
+      #  sleep 3600 -> keeps the container alive so you can exec into it
+      volumeMounts:                 # where THIS container sees each volume
+        - name: scratch-disk        # must match a name under spec.volumes
+          mountPath: /disk          # absolute path inside the container. Created if missing
+        - name: scratch-ram
+          mountPath: /ram
+
+# TRY:
+#   kubectl apply -f 01-emptydir.yaml
+#   kubectl logs emptydir-demo                 # compare the filesystem of /disk vs /ram
+#   kubectl exec emptydir-demo -- ls /disk /ram
+#   kubectl delete pod emptydir-demo           # data is gone for good

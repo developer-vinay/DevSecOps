@@ -1,0 +1,4 @@
+replicaCount: 1
+config:
+  environment: "dev"
+  welcomeMessage: "Welcome to Nginx - DEV Environment"

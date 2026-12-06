@@ -1,0 +1,36 @@
+replicaCount: 1
+
+image:
+  repository: nginx
+  tag: "1.27.3-alpine"
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  create: true
+  name: ""
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 80
+
+autoscaling:
+  enabled: false
+
+ingress:
+  enabled: false
+
+httpRoute:
+  enabled: false
+
+config:
+  environment: "default"
+  welcomeMessage: "Hello from Nginx deployed via Helm!"
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi

@@ -1,0 +1,128 @@
+To check node and cluster CPU and memory in Kubernetes, you use two complementary layers: **Node capacity/allocatable/reserved totals** (from `kubectl describe node` and `kubectl get nodes`) and **live/recent usage** (`kubectl top nodes` and `kubectl top pods`), which require **Metrics Server** running in the cluster.
+
+---
+
+### 1. How to Check Node & Cluster CPU and Memory
+
+#### A. Node Capacity, Allocatable, and Allocated Requests/Limits (No Metrics Server Needed)
+
+Every node reports its total hardware capacity (`Capacity`), what is available to Pods after system reservations (`Allocatable`), and how much CPU/memory existing Pods have requested or limited (`Allocated resources`):
+
+```bash
+kubectl get nodes -o wide
+kubectl describe node <node-name> | grep -A 15 "Capacity:\|Allocatable:\|Allocated resources:"
+
+```
+
+*Verification:* `Allocated resources:` shows `cpu` and `memory` requests and limits summed across Pods scheduled on that node.
+
+#### B. Live / Recent CPU & Memory Usage (`kubectl top` — Requires Metrics Server)
+
+`kubectl top` queries the Metrics API (`metrics.k8s.io`):
+
+```bash
+kubectl top nodes
+kubectl top pods -A --sort-by=cpu
+kubectl top pods -n <namespace> --containers
+
+```
+
+*Verification:* `kubectl top nodes` returns actual `CPU(cores)`, `CPU%`, `MEMORY(bytes)`, and `MEMORY%` per node (typically within ~15 seconds to a couple of minutes after startup).
+
+---
+
+### 2. What Metrics Server Is (and Is Not)
+
+**Metrics Server** is a lightweight, cluster-wide aggregator that collects **in-memory resource metrics** (CPU and memory) from each node's **Kubelet** (typically every 15 seconds) and exposes them through the Kubernetes **Metrics API** (`metrics.k8s.io/v1beta1`).
+
+* **What it is built for:**
+* Powering `kubectl top nodes` and `kubectl top pods`.
+* Feeding real-time CPU/memory signals to **Horizontal Pod Autoscaler (HPA)** and **Vertical Pod Autoscaler (VPA)**.
+
+
+* **What it is NOT built for:**
+* Long-term historical metrics storage, alerting rules, or dashboards (use Prometheus / Grafana / OpenTelemetry for historical monitoring).
+* Custom/external business metrics (such as HTTP request queue depth or custom app counters).
+
+
+
+---
+
+### 3. Real-Time Scenario: Autoscaling a Checkout API Under Traffic Spikes
+
+Imagine `checkout-api` runs with 2 replicas. During a flash sale, CPU jumps to 85% across Pods:
+
+1. Each node's Kubelet exposes container/node resource usage.
+2. **Metrics Server** scrapes those metrics every 15 seconds and serves them via `metrics.k8s.io`.
+3. An **HPA** watches `checkout-api`'s CPU utilization via Metrics Server and scales replicas up (for example, from 2 to 6) until CPU settles near your target—then scales back down when traffic drops.
+
+---
+
+### 4. YAML Files: Metrics Server Deployment & Real-Time HPA Example
+
+#### A. Installing Official Metrics Server Manifest
+
+You can install the official release manifest directly (`[https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml](https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml)`) or maintain a custom/patched deployment manifest in `kube-system`. In local/self-signed lab clusters (such as `kind` or `minikube`), Kubelet TLS certificates are often self-signed, so operators commonly pass `--kubelet-insecure-tls` and `--kubelet-preferred-address-types=InternalIP,ExternalIP,Hostname` on the `metrics-server` container args.
+
+Example `metrics-server-lab-patch.yaml` (or standalone `Deployment` configuration for `metrics-server` in `kube-system`):
+
+```yaml
+apiVersion: apps/v1 # Deployment API group for Metrics Server
+kind: Deployment # Runs Metrics Server as a Deployment in kube-system
+metadata:
+  name: metrics-server # Standard Metrics Server Deployment name
+  namespace: kube-system # Installed in kube-system namespace
+spec:
+  selector:
+    matchLabels:
+      k8s-app: metrics-server # Matches Metrics Server Pods
+  template:
+    metadata:
+      labels:
+        k8s-app: metrics-server # Pod label used by Service and selector
+    spec:
+      serviceAccountName: metrics-server # RBAC service account required to query Kubelets and register Metrics API
+      containers:
+        - name: metrics-server # Main Metrics Server container
+          image: registry.k8s.io/metrics-server/metrics-server:v0.8.1 # Metrics Server container image
+          args:
+            - --cert-dir=/tmp # Directory for serving TLS certificates
+            - --secure-port=10250 # HTTPS port exposed by Metrics Server
+            - --kubelet-preferred-address-types=InternalIP,ExternalIP,Hostname # Node address resolution order
+            - --kubelet-use-node-status-port # Uses port reported in Node status when available
+            - --metric-resolution=15s # Collects metrics every 15 seconds
+            - --kubelet-insecure-tls # Useful in local dev clusters with self-signed Kubelet certs (avoid in strict prod)
+
+```
+
+#### B. Real-Time Consumer YAML: `checkout-api` + `HorizontalPodAutoscaler` (`checkout-hpa.yaml`)
+
+Notice that CPU-based HPA requires **CPU `requests**` on the target container so Kubernetes can calculate percentage utilization accurately:
+
+```yaml
+
+```
+
+---
+
+### 5. Commands & Verification
+
+```bash
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+kubectl get deployment metrics-server -n kube-system
+kubectl top nodes
+kubectl apply -f checkout-hpa.yaml
+kubectl get hpa checkout-api-hpa
+
+```
+
+*Verification:* `kubectl get deployment metrics-server -n kube-system` shows `1/1` (or ready replicas) available, `kubectl top nodes` prints live CPU and memory figures, and `kubectl get hpa checkout-api-hpa` displays `TARGETS` (such as `<unknown>/70%` briefly at first, then a percentage once metrics arrive).
+
+To clean up the sample app and HPA afterward:
+
+```bash
+kubectl delete -f checkout-hpa.yaml
+
+```
+
+*Verification:* `kubectl get deploy checkout-api hpa checkout-api-hpa` confirms both resources are deleted.

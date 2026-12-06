@@ -1,0 +1,28 @@
+
+# Important Real-World Nuances
+# One LoadBalancer Service = One Load Balancer (Usually): In many cloud setups, creating a type: LoadBalancer Service provisions a dedicated external load balancer with its own public IP/hostname and cost. If you have 25 microservices and make 25 LoadBalancer Services, you pay for 25 load balancers—which is why teams often use one Ingress controller (backed by one LoadBalancer Service) to route many hostnames/paths instead.
+
+# externalTrafficPolicy (Cluster vs. Local):
+
+# Cluster (default): Traffic hitting any node can be forwarded across the cluster to a backend Pod on another node. Good for even load distribution, but the backend Pod may lose the original client source IP unless SNAT/proxy headers are handled.
+
+# Local: Only forwards traffic to Pods running on the same node that received the packet, preserving the client source IP—but if a node has zero matching Pods, health checks can mark that node unhealthy so the load balancer skips it.
+
+
+apiVersion: v1 # Core v1 API group for Service
+kind: Service # Exposes matching Pods through an external load balancer
+metadata:
+  name: payments-lb # Service name
+  annotations:
+    # Example cloud-specific annotations go here when needed (e.g., internal vs. internet-facing LB)
+    service.beta.kubernetes.io/aws-load-balancer-type: "external" # Illustrative example; omit or adjust for your platform
+spec:
+  type: LoadBalancer # Provisions an external load balancer (and allocates ClusterIP + NodePort)
+  externalTrafficPolicy: Local # Preserves client IP and routes only to local node Pods when available
+  selector:
+    app: payments-api # Selects Pods labeled app=payments-api
+  ports:
+    - name: https # Port identifier
+      protocol: TCP # TCP transport
+      port: 443 # External/Service port clients connect to
+      targetPort: 8443 # Port your container listens on

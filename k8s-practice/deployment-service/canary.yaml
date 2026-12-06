@@ -1,0 +1,104 @@
+# 2. Canary Strategy (Expose a Small Slice of Traffic First)
+# A Canary release sends a small fraction of traffic to the new version (v2) while the majority stays on the stable version (v1) so you can watch logs, latency, and errors before promoting v2 to everyone.
+
+# In plain Kubernetes without a service mesh or rollout controller, a simple two-Deployment canary shares a single Service selector (app: orders-api) and uses replica counts to approximate traffic split. (Note: Because kube-proxy picks endpoints per connection and HTTP keep-alive/HTTP/2 can pin connections, exact percentage splits in production usually rely on Ingress/Gateway traffic weights or tools like Argo Rollouts or Flagger.)
+
+
+
+apiVersion: apps/v1 # Stable API group for Deployments
+kind: Deployment # Main stable workload serving most traffic
+metadata:
+  name: orders-stable # Name of the stable Deployment
+  labels:
+    app: orders-api # Shared label used by orders-svc to route to both stable and canary Pods
+    track: stable # Identifies these Pods as the stable release
+spec:
+  replicas: 9 # 9 out of 10 total Pods (~90% share in a simple replica-based split)
+  selector:
+    matchLabels:
+      app: orders-api # Matches Pods carrying app=orders-api
+      track: stable # Restricts this Deployment to stable Pods
+  template:
+    metadata:
+      labels:
+        app: orders-api # Shared Service selector label
+        track: stable # Matches orders-stable selector
+    spec:
+      containers:
+        - name: orders # Container name
+          image: nginx:1.24 # Stable production image
+          ports:
+            - containerPort: 80 # Port exposed by the container
+---
+apiVersion: apps/v1 # Stable API group for Deployments
+kind: Deployment # Canary workload testing the new release on a small Pod count
+metadata:
+  name: orders-canary # Name of the canary Deployment
+  labels:
+    app: orders-api # Same app label as orders-stable so orders-svc includes canary Pods
+    track: canary # Identifies these Pods as the canary release
+spec:
+  replicas: 1 # 1 out of 10 total Pods (~10% initial canary exposure)
+  selector:
+    matchLabels:
+      app: orders-api # Matches Pods carrying app=orders-api
+      track: canary # Restricts this Deployment to canary Pods
+  template:
+    metadata:
+      labels:
+        app: orders-api # Shared Service selector label
+        track: canary # Matches orders-canary selector
+    spec:
+      containers:
+        - name: orders # Container name
+          image: nginx:1.25 # New candidate image under canary observation
+          ports:
+            - containerPort: 80 # Port exposed by the container
+---
+apiVersion: v1 # Core v1 API group for Services
+kind: Service # Single Service load-balancing across matching stable and canary Pods
+metadata:
+  name: orders-svc # Service name queried by internal clients or Ingress
+spec:
+  type: ClusterIP # Internal cluster Service IP
+  selector:
+    app: orders-api # Selects all Pods with app=orders-api (both track=stable and track=canary)
+  ports:
+    - name: http # Port definition
+      protocol: TCP # Transport protocol
+      port: 80 # Service port
+      targetPort: 80 # Pod port
+
+
+# Commands & Verification
+# Deploy both and verify orders-svc has endpoints from both Deployments:
+
+# Bash
+# kubectl apply -f canary-orders.yaml
+# kubectl rollout status deploy/orders-stable
+# kubectl rollout status deploy/orders-canary
+# kubectl get endpoints orders-svc
+# Verification: kubectl get endpoints orders-svc lists 10 total endpoint IPs (9 from orders-stable and 1 from orders-canary).
+
+# If metrics look good — promote canary: Update orders-stable to nginx:1.25 and scale orders-canary down to 0:
+
+# Bash
+# kubectl set image deploy/orders-stable orders=nginx:1.25
+# kubectl scale deploy/orders-canary --replicas=0
+# kubectl rollout status deploy/orders-stable
+# If errors spike — roll back canary immediately: Scale orders-canary back to 0 so no traffic hits nginx:1.25 while keeping orders-stable at nginx:1.24:
+
+# Bash
+# kubectl scale deploy/orders-canary --replicas=0
+# Verification: Run kubectl get pods -l app=orders-api and confirm only the expected Pods remain running.
+
+# 3. Paused Rollouts (kubectl rollout pause / resume)
+# When editing multiple fields on a Deployment (such as image, environment variables, and resource limits) and you want to bundle them instead of triggering back-to-back rollouts, pause the rollout first:
+
+# Bash
+# kubectl rollout pause deploy/checkout-deploy
+# kubectl set image deploy/checkout-deploy checkout-container=nginx:1.25
+# kubectl set resources deploy/checkout-deploy -c checkout-container --limits=cpu=500m,memory=256Mi
+# kubectl rollout resume deploy/checkout-deploy
+# kubectl rollout status deploy/checkout-deploy
+# Verification: Run kubectl describe deploy checkout-deploy while paused to see DeploymentPaused in Progressing status, then run kubectl rollout status deploy/checkout-deploy after resuming to confirm the combined update completes cleanly.

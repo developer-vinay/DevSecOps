@@ -1,0 +1,100 @@
+helm lint
+Checks the chart for common problems: chart structure, YAML issues, and template errors. It doesn’t install the chart or verify that the application works in the cluster. The icon message is just a recommendation.
+helm lint ./nginx-chart -f ./nginx-chart/values-prod.yaml
+
+helm template
+Renders the Helm templates into plain Kubernetes YAML locally. It’s useful to preview what Helm would create; it doesn’t apply anything to your cluster.
+helm template my-nginx ./nginx-chart -f ./nginx-chart/values-prod.yaml
+
+helm create nginx-chart scaffolds a new chart directory with starter files. Run it when you want to create a chart; don’t rerun it over an existing chart unless you intend to change or overwrite its files.
+
+Your chart folder is the local recipe; it isn’t the running application. helm install reads those files, renders the templates, and creates the corresponding Kubernetes resources in the cluster—such as the Deployment, Pods, Service, and ConfigMap. It does not create another chart folder or copy those files.
+
+When you ran helm uninstall, Helm removed the resources managed by that release, but left your local chart files untouched. To run it again, install the chart again. If it’s already installed and you’ve changed the chart or values, use helm upgrade instead.
+
+
+helm install my-nginx ./nginx-chart -n shop uses that chart to create its Kubernetes resources in the cluster and records a Helm release named my-nginx.
+So, helm create creates the chart files; helm install deploys the chart to Kubernetes.
+
+
+
+
+
+
+
+templates/NOTES.txt
+This is informational text Helm shows after an install or upgrade—for example, instructions for accessing the app. It isn’t a Kubernetes resource. Your NOTES.txt uses Helm values such as the release name, namespace, and environment to customize that message.
+
+Service account
+A ServiceAccount is an identity for a Pod when it needs to interact with the Kubernetes API. It’s not a Linux user inside the container. Creating one doesn’t automatically grant extra permissions; permissions are controlled separately with RBAC
+
+Your serviceaccount.yaml creates the account when serviceAccount.create is true, and the Deployment assigns it to the Pods. Your chart defaults to creating it. Nginx usually doesn’t need Kubernetes API access, but the chart has this configurable identity available.
+
+values.yaml, values-dev.yaml, and values-prod.yaml
+values.yaml contains the chart’s default settings.
+values-dev.yaml overrides selected defaults for development, such as one replica and environment: dev.
+values-prod.yaml overrides selected defaults for production, such as three replicas and larger resource settings.
+
+Helm automatically loads values.yaml; the other filenames are conventions—you choose them with -f. Unspecified settings still come from values.yaml:
+helm template my-nginx ./nginx-chart -f ./nginx-chart/values-dev.yaml
+helm template my-nginx ./nginx-chart -f ./nginx-chart/values-prod.yaml
+
+If you pass multiple -f files, later files override earlier ones for overlapping settings.
+
+
+
+
+Part 1: Creating & Managing Your Own Chart from Scratch (helm create to Uninstall)Suppose you want to package a simple shop-api service in a dedicated folder (helm-lab) so you can deploy it cleanly and roll back if a bad config goes out.
+1.Create a working folder and scaffold a chart with 
+helm create:1 min.Create helm-lab, run helm create orders-chart, and inspect the generated directory structure (Chart.yaml, values.yaml, templates/).Verification: ls -la helm-lab/orders-chart shows Chart.yaml, values.yaml, and templates/.
+2.Validate and preview rendered manifests (lint & dry-run):1 min.Run helm lint to catch chart issues, and helm template or helm install --dry-run to inspect the final Kubernetes YAML before touching the cluster.Verification: helm lint reports 0 chart(s) failed, and helm template outputs valid Kubernetes Deployment/Service YAML.
+3.Install the release into the shop namespace:1 min.Create shop if needed and install the chart as a named release (orders-rel) with custom values.Verification: helm list -n shop shows orders-rel in deployed status at REVISION 1.
+4.Upgrade the release, check history, and roll back:1 min.Update replica count or values via helm upgrade, inspect revisions with helm history, and revert if needed with helm rollback.Verification: helm history orders-rel -n shop shows incremented revisions and rollback status.5.Uninstall the release and clean up the folder:1 min.Remove the release with helm uninstall and delete the local helm-lab directory.Verification: helm list -n shop no longer lists orders-rel.Bash
+
+mkdir -p helm-lab && cd helm-lab
+
+# 1. Scaffold a new chart inside ./orders-chart
+helm create orders-chart
+tree orders-chart 2>/dev/null || find orders-chart -maxdepth 3
+
+# 2. Lint and preview rendered manifests
+helm lint orders-chart
+helm template orders-rel orders-chart --set replicaCount=2
+
+# 3. Install into namespace "shop" (create namespace if not present)
+kubectl create namespace shop --dry-run=client -o yaml | kubectl apply -f -
+helm install orders-rel ./orders-chart -n shop --set replicaCount=1
+helm list -n shop
+kubectl get all -n shop -l app.kubernetes.io/instance=orders-rel
+
+# 4. Upgrade release (creates revision 2), check history, then roll back to revision 1
+helm upgrade orders-rel ./orders-chart -n shop --set replicaCount=2
+helm history orders-rel -n shop
+helm rollback orders-rel 1 -n shop
+helm history orders-rel -n shop
+
+# 5. Uninstall release and remove local lab directory
+helm uninstall orders-rel -n shop
+cd .. && rm -rf helm-lab
+
+
+
+Part 2: Real-Time Use Case — Installing Prometheus with HelmIn real clusters, you rarely write hundreds of monitoring manifests by hand—instead, you add the prometheus-community repository, inspect default values, customize what you need in a values.yaml override file, and install into a monitoring namespace.Bash# 1. Add and update the Prometheus community Helm repository
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+helm search repo prometheus-community
+
+# 2. Inspect default values before installing (optional: save to inspect)
+helm show values prometheus-community/prometheus | head -n 60
+
+# 3. Install Prometheus into the "monitoring" namespace
+kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
+helm install prom-server prometheus-community/prometheus -n monitoring
+
+# 4. Verify release and running monitoring components
+helm list -n monitoring
+kubectl get pods,svc -n monitoring
+
+# 5. Clean up Prometheus release when finished
+helm uninstall prom-server -n monitoring
+Verification: helm list -n monitoring shows prom-server as deployed, and kubectl get pods,svc -n monitoring shows Prometheus server and related pods/services running in monitoring.(Tip: prometheus-community/prometheus installs the core Prometheus stack—server, node-exporter, kube-state-metrics, etc.—while prometheus-community/kube-prometheus-stack also includes the Prometheus Operator and Grafana if you want prebuilt dashboards.)

@@ -1,0 +1,68 @@
+# Runs 2 replicas for high availability so autoscaling keeps working if one pod restarts
+replicas: 2
+
+# Spreads replicas across distinct nodes when multiple nodes exist
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: metrics-server
+
+# Keeps at least 1 metrics-server replica available during voluntary disruptions
+pdb:
+  enabled: true
+  maxUnavailable: 1
+
+# Sets baseline CPU/memory requests and limits
+resources:
+  requests:
+    cpu: 100m
+    memory: 200Mi
+  limits:
+    memory: 512Mi
+
+# Keeps kubelet TLS verification enabled (do NOT set insecureTLS: true)
+kubelet:
+  insecureTLS: false
+  preferredAddressTypes:
+    - InternalIP
+    - ExternalIP
+    - Hostname
+
+# Mounts the metrics-server-ca Secret into the container filesystem
+extraVolumes:
+  - name: ca-bundle
+    secret:
+      secretName: metrics-server-ca
+
+extraVolumeMounts:
+  - name: ca-bundle
+    mountPath: /etc/ssl/metrics-ca
+    readOnly: true
+
+# Instructs metrics-server to verify kubelet serving certs against our mounted CA file
+args:
+  - --kubelet-certificate-authority=/etc/ssl/metrics-ca/ca.crt
+
+
+
+
+
+# Install via Helm & Verify TLS / Metrics1.Add the official metrics-server Helm repo and install:1 min.Add the metrics-server chart repository and install metrics-server in kube-system using values-prod-tls.yaml.Verification: helm status metrics-server -n kube-system shows status deployed.2.Check Pod readiness and scrape logs for TLS errors:1 min.Wait for the metrics-server deployment rollout and inspect logs to confirm there are no x509 CA or SAN errors.Verification: Pods are Running and Ready, with no x509: errors in kubectl logs.3.Test kubectl top nodes and kubectl top pods:1 min.Query live CPU and memory metrics through metrics.k8s.io.Verification: kubectl top nodes and kubectl top pods -A return CPU and memory figures.Bash# Adds the official Kubernetes SIGs metrics-server Helm repository
+# helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
+# helm repo update
+
+# # Installs metrics-server with CA certificate verification enabled
+# helm upgrade --install metrics-server metrics-server/metrics-server \
+#   -n kube-system \
+#   --values values-prod-tls.yaml
+
+# # Waits for rollout completion and checks pod logs for any TLS/SAN issues
+# kubectl rollout status deployment/metrics-server -n kube-system
+# kubectl logs -n kube-system -l app.kubernetes.io/name=metrics-server --tail=30
+
+# # Verifies live node and pod metrics
+# kubectl top nodes
+# kubectl top pods -A

@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  creationTimestamp: "2026-11-28T09:24:06Z"
+  generation: 1
+  labels:
+    app: frontend
+    env: dev
+  name: web1
+  namespace: default
+  resourceVersion: "184547"
+  uid: f448709e-ce90-40e3-8984-3ddcf4d6364e
+spec:
+  containers:
+  - image: nginx
+    imagePullPolicy: Always
+    name: web1
+    resources: {}
+    terminationMessagePath: /dev/termination-log
+    terminationMessagePolicy: File
+    volumeMounts:
+    - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+      name: kube-api-access-hhsnl
+      readOnly: true
+  dnsPolicy: ClusterFirst
+  enableServiceLinks: true
+  preemptionPolicy: PreemptLowerPriority
+  priority: 0
+  restartPolicy: Always
+  schedulerName: default-scheduler
+  securityContext: {}
+  serviceAccount: default
+  serviceAccountName: default
+  terminationGracePeriodSeconds: 30
+  tolerations:
+  - effect: NoExecute
+    key: node.kubernetes.io/not-ready
+    operator: Exists
+    tolerationSeconds: 300
+  - effect: NoExecute
+    key: node.kubernetes.io/unreachable
+    operator: Exists
+    tolerationSeconds: 300
+  volumes:
+  - name: kube-api-access-hhsnl
+    projected:
+      defaultMode: 420
+      sources:
+      - serviceAccountToken:
+          expirationSeconds: 3607
+          path: token
+      - configMap:
+          items:
+          - key: ca.crt
+            path: ca.crt
+          name: kube-root-ca.crt
+      - downwardAPI:
+          items:
+          - fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.namespace
+            path: namespace
+status:
+  phase: Pending
+  qosClass: BestEffort
+
+
+
+# In Kubernetes, there are **two main selector mechanisms** for filtering/matching resources—**Label Selectors** and **Field Selectors**—and **Label Selectors** themselves come in **two syntax styles**: **equality-based** and **set-based**.
+
+# ---
+
+# ### 1. Label Selectors (`-l` / `--selector` or `spec.selector`)
+
+# Label selectors filter objects by **labels** (`metadata.labels`). They have **two** styles:
+
+# * **Equality-based selectors:** Match exact key-value pairs using `=`, `==`, or `!=` (comma-separated means logical **AND**).
+# * Example: `-l app=pinned-check,workload=diagnostic`
+
+# * **Set-based selectors:** Match keys against a set of values or check existence using `In`, `NotIn`, `Exists`, and `DoesNotExist` (used in `matchExpressions` on `Deployment`, `ReplicaSet`, `Job`, `DaemonSet`, and in `-l` expressions).
+# * Example: `-l 'tier in (frontend,backend),!canary'`
+
+
+
+# ---
+
+# ### 2. Field Selectors (`--field-selector`)
+
+# Field selectors filter objects by **resource fields** (such as `metadata.name`, `metadata.namespace`, `status.phase`, or `spec.nodeName`), not labels. Note that only certain fields are supported per resource type, and comma-separated expressions also combine with **AND**.
+
+# * Example: `--field-selector=spec.nodeName=dev-cluster-worker,status.phase=Running`
+
+# ---
+
+# ### Combining Both in One Command
+
+# You can pass both `-l` and `--field-selector` together to narrow down Pods by labels *and* node/field attributes at the same time:
+
+# ```bash
+# kubectl get pods -l app=pinned-check,workload=diagnostic --field-selector=spec.nodeName=dev-cluster-worker
+
+# ```
+# *Verification:* Run the command against your cluster and confirm it returns only Pods matching both the specified labels and `spec.nodeName`.
+

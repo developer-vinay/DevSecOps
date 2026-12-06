@@ -1,0 +1,47 @@
+1. What Pod Security Actually Is (Plain-English Breakdown)
+When a container runs inside a Pod, it is still a Linux process running on your worker node (node01 or controlplane). Without guardrails, a container that gets compromised—or a container written carelessly—could try to:
+
+Run as root (UID 0), making a container escape much more dangerous.
+
+Escalate privileges (allowPrivilegeEscalation: true), such as using setuid binaries.
+
+Keep extra Linux capabilities (CAP_NET_RAW, CAP_SYS_ADMIN, etc.) instead of dropping everything unnecessary.
+
+Skip seccomp (Secure Computing Mode), which filters dangerous Linux system calls (syscalls).
+
+Kubernetes handles this through two layers working together:
+
+The Pod / Container securityContext (in your Pod YAML): Describes how this specific Pod/container wants to run (non-root user, drop capabilities, seccomp profile, no privilege escalation).
+
+Pod Security Admission (PSA) + Pod Security Standards (PSS) (on the Namespace): Kubernetes checks incoming Pods against a standard (privileged, baseline, or restricted) using namespace labels (enforce, warn, audit). If a Pod violates enforce, kube-apiserver blocks it before it can even schedule.
+
+2. Why hardened-web Passed and permissive-pod Was Blocked
+In the earlier example:
+
+secure-app namespace had pod-security.kubernetes.io/enforce: restricted. That is the strictest standard—it requires Pods to follow least-privilege rules (runAsNonRoot: true, allowPrivilegeEscalation: false, capabilities.drop: ["ALL"], and a seccompProfile).
+
+hardened-web succeeded because it used an unprivileged Nginx image (nginxinc/nginx-unprivileged, which listens on port 8080 instead of privileged port 80), set runAsNonRoot: true and runAsUser: 101, disabled privilege escalation, dropped ALL capabilities, and set seccompProfile.type: RuntimeDefault.
+
+permissive-pod was rejected because privileged: true gives container processes near-root access to the host kernel and is forbidden under restricted (and even under baseline).
+
+3. Real-Time Use Cases (Why You Care in Production)
+Multi-Team Clusters (dev / staging / prod): Prevents one team's misconfigured or compromised container from weakening node-level security for everyone else on the same node.
+
+Compliance & Audit Readiness: Many security frameworks (like CIS benchmarks or internal DevSecOps policies) require non-root containers, dropped capabilities, and seccomp profiles by default.
+
+Safe Rollout via warn and audit: Before turning on enforce (which blocks Pods), platform teams label namespaces with warn and audit so developers see warnings during kubectl apply and security teams see violations in audit logs without breaking live traffic first.
+
+2. Core Concepts & How They Interlink
+Pod Security Standards (PSS): Three built-in policy profiles:
+
+privileged: Unrestricted (widest access; use only for system/infrastructure workloads).
+
+baseline: Minimally restrictive; blocks known privilege escalations and host-level escapes while allowing common app patterns.
+
+restricted: Heavily hardened best practices (non-root execution, drop ALL capabilities, allowPrivilegeEscalation: false, restricted seccompProfile and volume types).
+
+Pod Security Admission (PSA) Modes (enforce, audit, warn): Configured via namespace labels (pod-security.kubernetes.io/enforce, audit, warn with version suffixes like -v1.34 or unversioned). enforce rejects non-compliant Pods at creation/update; audit records an audit annotation; warn returns a warning to the client without blocking the Pod.
+
+Pod & Container securityContext: Declares runtime security settings on the Pod (runAsNonRoot, fsGroup, seccompProfile) and individual containers (allowPrivilegeEscalation, capabilities.drop: ["ALL"], readOnlyRootFilesystem, runAsUser).
+
+Interlink with NetworkPolicy, ServiceAccount & RBAC: Pod Security hardens container/host boundaries inside the Pod, while ServiceAccount + RBAC governs what the Pod can do against the Kubernetes API and NetworkPolicy controls network traffic to/from the Pod.

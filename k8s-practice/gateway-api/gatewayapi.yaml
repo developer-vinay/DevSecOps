@@ -1,0 +1,173 @@
+
+# GatewayClass (nginx) → tells Kubernetes which controller handles Gateways
+# Gateway (shop-gateway) → defines the HTTPS entry point and TLS settings
+# HTTPRoute (shop-routes) → defines how requests are routed to Services
+
+# A CRD is an extension that teaches Kubernetes about additional resource types. The Gateway API CRDs added types such as GatewayClass, Gateway, and HTTPRoute. Before they were installed, Kubernetes didn’t recognize those kinds.
+# A controller is the running software that watches those resources and makes them work. Helm installed NGINX Gateway Fabric; the CRDs alone wouldn’t provide a working Gateway
+# Without a Gateway API controller, Kubernetes could store your Gateway resources, but they wouldn’t configure a proxy or route requests.
+# A GatewayClass is cluster-wide and identifies the controller implementation. Your accepted class is nginx.
+# GatewayClasses are cluster-wide, so a platform team can create and manage them while application teams create Gateways and routes in their own namespaces. Classes can also represent different controller implementations or configurations—for example, a company might offer distinct “public” and “internal” Gateway options.
+# In your setup, the class’s controllerName identifies NGINX Gateway Fabric. The gatewayClassName: nginx in shop-gateway tells the controller, “This Gateway is yours to manage.” Without that association, the controller wouldn’t know whether it should handle the Gateway.
+# A Gateway uses a class and defines listeners—in your case, HTTPS on port 443 for shop.example.com.
+# An HTTPRoute attaches to that Gateway and maps paths such as /orders to your backend Services.
+
+apiVersion: apps/v1 # Deployment API group
+kind: Deployment # Runs replica Pods for the web storefront
+metadata:
+  name: storefront-web # Deployment name
+  namespace: shop # Namespace scope
+spec:
+  replicas: 2 # Two storefront Pods for availability
+  selector:
+    matchLabels:
+      app: storefront-web # Matches Pods with label app=storefront-web
+  template:
+    metadata:
+      labels:
+        app: storefront-web # Pod label matched by Deployment and Service selectors
+    spec:
+      containers:
+        - name: web # Container name
+          image: nginx:1.24 # Web server image
+          ports:
+            - containerPort: 80 # Container port exposed by Nginx
+---
+apiVersion: v1 # Core API group for Service
+kind: Service # Gives storefront-web Pods a stable internal ClusterIP and DNS name
+metadata:
+  name: storefront-svc # Internal DNS name: storefront-svc.shop.svc.cluster.local
+  namespace: shop # Same namespace as storefront-web Pods
+spec:
+  type: ClusterIP # Internal cluster-only Service
+  selector:
+    app: storefront-web # Routes traffic to ready storefront-web Pods
+  ports:
+    - protocol: TCP # TCP transport
+      port: 80 # Service port targeted by Ingress
+      targetPort: 80 # Target container port on storefront-web Pods
+---
+apiVersion: apps/v1 # Deployment API group
+kind: Deployment # Runs replica Pods for the orders service
+metadata:
+  name: orders-api # Deployment name
+  namespace: shop # Namespace scope
+spec:
+  replicas: 2 # Two orders Pods for load balancing
+  selector:
+    matchLabels:
+      app: orders-api # Matches Pods with label app=orders-api
+  template:
+    metadata:
+      labels:
+        app: orders-api # Pod label matched by Deployment and Service selectors
+    spec:
+      containers:
+        - name: api # Container name
+          image: hashicorp/http-echo:0.2.3 # Lightweight HTTP test app
+          args:
+            - "-text=orders-api-ok" # Response text returned for verification
+            - "-listen=:5678" # Container listen port
+          ports:
+            - containerPort: 5678 # Container port exposed by http-echo
+---
+apiVersion: v1 # Core API group for Service
+kind: Service # Gives orders-api Pods a stable internal ClusterIP and DNS name
+metadata:
+  name: orders-svc # Internal DNS name: orders-svc.shop.svc.cluster.local
+  namespace: shop # Same namespace as orders-api Pods
+spec:
+  type: ClusterIP # Internal cluster-only Service
+  selector:
+    app: orders-api # Routes traffic to ready orders-api Pods
+  ports:
+    - protocol: TCP # TCP transport
+      port: 80 # Service port targeted by Ingress
+      targetPort: 5678 # Maps Service port 80 to container port 5678
+---
+
+apiVersion: gateway.networking.k8s.io/v1 # Gateway API v1 group
+kind: GatewayClass # Selects the Gateway controller implementation
+metadata:
+  name: nginx # Name referenced by Gateway spec.gatewayClassName
+spec:
+  controllerName: gateway.nginx.org/nginx-gateway-controller
+  # NGINX Gateway Fabric controller name
+---
+apiVersion: gateway.networking.k8s.io/v1 # Gateway API v1 group
+kind: Gateway # Defines listeners and TLS termination point
+metadata:
+  name: shop-gateway # Gateway name in the 'shop' namespace
+  namespace: shop
+spec:
+  gatewayClassName: nginx # Links to GatewayClass above
+  listeners:
+    - name: https # Listener name
+      protocol: HTTPS # Terminates HTTPS traffic
+      port: 443 # HTTPS listener port
+      hostname: shop.example.com # Hostname handled by this listener
+      tls:
+        mode: Terminate # Terminates TLS at the Gateway
+        certificateRefs:
+          - group: "" # Core API group for Secret
+            kind: Secret # References existing Secret in 'shop' namespace
+            name: shop-tls-cert
+---
+apiVersion: gateway.networking.k8s.io/v1 # Gateway API v1 group
+kind: HTTPRoute # Defines HTTP/HTTPS routing rules attached to the Gateway
+metadata:
+  name: shop-routes # Route name
+  namespace: shop
+spec:
+  parentRefs:
+    - name: shop-gateway # Attaches this route to shop-gateway
+      sectionName: https # Matches the 'https' listener on shop-gateway
+  hostnames:
+    - shop.example.com # Hostname matched by this route
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix # Matches /orders and subpaths
+            value: /orders
+      backendRefs:
+        - name: orders-svc # Target Service in 'shop'
+          port: 80
+    - matches:
+        - path:
+            type: PathPrefix # Matches root / and remaining paths
+            value: /
+      backendRefs:
+        - name: storefront-svc # Target Service in 'shop'
+          port: 80
+
+# Commands to Run
+# Terminal 1: Install CRDs, NGINX Gateway Fabric, and Apply shop-gateway-api.yaml
+# Bash
+# kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.3.0/standard-install.yaml
+# kubectl get crds | grep gateway.networking.k8s.io
+
+# helm install ngf oci://ghcr.io/nginx/charts/nginx-gateway-fabric \
+#   --namespace nginx-gateway \
+#   --create-namespace \
+#   --version 2.4.0 \
+#   --wait
+
+# kubectl apply -f shop-gateway-api.yaml
+# kubectl get gatewayclass,gateway,httproute -n shop
+# kubectl get svc -n nginx-gateway
+# Verification: kubectl get pods -n nginx-gateway shows the controller Pod Running, kubectl get gateway,httproute -n shop lists shop-gateway and shop-routes, and kubectl get svc -n nginx-gateway displays the Service generated for shop-gateway.
+
+# Terminal 2: Port-Forward the Gateway Service
+# Replace <gateway-svc-name> with the Service name shown in kubectl get svc -n nginx-gateway for shop-gateway (typically starting with shop-gateway-nginx-gateway):
+
+# Bash
+# kubectl port-forward -n nginx-gateway svc/<gateway-svc-name> 8443:443
+# Verification: The terminal prints Forwarding from 127.0.0.1:8443 -> 443 and stays open while testing.
+
+# Terminal 1: Verify Routing with curl
+# Bash
+# curl -k --resolve shop.example.com:8443:127.0.0.1 https://shop.example.com:8443/
+# curl -k --resolve shop.example.com:8443:127.0.0.1 https://shop.example.com:8443/orders
+# Verification: The first command returns the NGINX HTML response from storefront-svc, and the second returns orders-api-ok from orders-svc.
+
+# EXTERNAL-IP <pending> is normal for a LoadBalancer Service on a local cluster; port-forwarding doesn’t require it.

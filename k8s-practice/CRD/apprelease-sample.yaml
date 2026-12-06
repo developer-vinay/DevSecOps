@@ -1,0 +1,58 @@
+
+# Purpose of a Custom Resource Instance (apprelease-sample.yaml)
+# Provides the target namespace and concrete desired state: Creates checkout-release inside shop using apiVersion: [platform.example.com/v1alpha1](https://platform.example.com/v1alpha1) and kind: AppRelease.
+
+# Acts as a declarative record in etcd: Stores spec.image, spec.replicas, and spec.tier after passing openAPIV3Schema validation.
+
+# Serves as the trigger/input for controllers or operators: Without a controller watching AppRelease, creating checkout-release records the desired state in the cluster; with a controller/operator watching it, the controller reads spec and creates/updates underlying Kubernetes objects (such as a Deployment and Service) and updates status.
+
+
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  # Target namespace where the namespaced AppRelease resource will be stored
+  name: shop
+---
+apiVersion: platform.example.com/v1alpha1 # Matches spec.group + spec.versions[].name from the CRD
+kind: AppRelease                          # Matches spec.names.kind from the CRD
+metadata:
+  name: checkout-release                  # Name of this specific custom resource instance
+  namespace: shop                         # Must match a Namespaced CRD scope
+spec:
+  image: nginx:1.27.3-alpine              # String with length greater than 1 (passes validation)
+  replicas: 2                             # Integer between 1 and 20 (passes validation)
+  tier: backend                           # Matches one of the allowed enum values (passes validation)
+
+
+
+# # 1. Register the CRD and verify it is Established
+# kubectl apply -f apprelease-crd.yaml
+# kubectl get crd appreleases.platform.example.com
+# kubectl explain apprelease
+
+# # 2. Apply a valid custom resource using shortName "ar"
+# kubectl apply -f apprelease-sample.yaml
+# kubectl get ar -n shop
+# kubectl get apprelease checkout-release -n shop -o yaml
+
+# # 3. Test openAPIV3Schema validation (this should be rejected by API server!)
+# kubectl apply -n shop -f - <<'EOF' || true
+# apiVersion: platform.example.com/v1alpha1
+# kind: AppRelease
+# metadata:
+#   name: invalid-release
+# spec:
+#   image: nginx:1.27.3-alpine
+#   replicas: 0
+#   tier: invalid-tier
+# EOF
+
+# # 4. Test subresource scaling on the custom resource
+# kubectl scale ar checkout-release -n shop --replicas=4
+# kubectl get ar checkout-release -n shop -o jsonpath='{.spec.replicas}{"\n"}'
+
+# # 5. Clean up custom resources, CRD, and working directory
+# kubectl delete -f apprelease-sample.yaml --ignore-not-found
+# kubectl delete -f apprelease-crd.yaml --ignore-not-found
+# cd .. && rm -rf crd-lab

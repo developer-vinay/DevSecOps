@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: testpod
+spec:
+  volumes:
+    - name: testpod
+      emptyDir: {}
+  initContainers:
+    - name: init-test
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "echo 'Hello Init container'; touch /etc/test2/hello2.txt;"]
+      volumeMounts:
+        - name: testpod
+          mountPath: /etc/test2
+  containers:
+    - name: test
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "echo 'Hello Main container'; touch /etc/test/hello.txt; sleep 3600"]
+      volumeMounts:
+        - name: testpod
+          mountPath: /etc/test
+    - name: test2
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "echo 'Hello Sidecar container'; touch /etc/vinay/hello.txt; sleep 3600"]
+      volumeMounts:
+        - name: testpod
+          mountPath: /vinay
+      
+
+# When you run kubectl exec testpod -- sh without -c, kubectl picks the first container in the Pod spec,
+#  which is test. So you were inside test, not test2.
+
+
+# mountPath: vinay is a relative path. Mount paths 
+# should be absolute, so use /vinay. A relative path will either
+#  be rejected or fail when the container is created (you'd likely 
+#  see CreateContainerError). Fixed version:

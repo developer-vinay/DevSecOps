@@ -1,0 +1,76 @@
+
+# Real-Time Pattern: App Config File (ConfigMap) + Credential/Key File (Secret)
+# In real-time deployments, services commonly read structured application settings from a file (such as /etc/app/config.yaml or /etc/app/appsettings.json) and read sensitive credentials, certificates, or tokens from files in a separate directory (such as /run/secrets/app).
+
+# ConfigMap file (/etc/app/config.yaml): Holds non-sensitive runtime settings like feature flags, timeouts, retry counts, and upstream service URLs—easy to inspect and update without rebuilding the container image.
+
+# Secret file (/run/secrets/app/db.conf): Holds sensitive credentials or multi-line keys/certificates as files inside a tmpfs volume so they are not baked into the image or dumped into standard environment variables.
+
+
+
+
+
+
+apiVersion: v1 # Core v1 API group for ConfigMap
+kind: ConfigMap # Stores a real-time application configuration file
+metadata:
+  name: order-service-config # Referenced by the Pod's ConfigMap volume
+data:
+  config.yaml: | # Written as /etc/app/config.yaml inside the container
+    service:
+      name: order-service
+      port: 8080
+    timeouts:
+      readMs: 1500
+      writeMs: 3000
+    features:
+      asyncPayments: true
+      maxRetries: 3
+---
+apiVersion: v1 # Core v1 API group for Secret
+kind: Secret # Stores sensitive connection/credential files with multiline support
+metadata:
+  name: order-service-credentials # Referenced by the Pod's Secret volume
+type: Opaque # General-purpose Secret type
+stringData:
+  db-connection.conf: | # Written as /run/secrets/app/db-connection.conf
+    DB_HOST=orders-db.prod.svc.cluster.local
+    DB_PORT=5432
+    DB_NAME=orders_prod
+    DB_SSLMODE=require
+  signing-key.pem: | # Example multiline key/certificate file written to /run/secrets/app/signing-key.pem
+    -----BEGIN PRIVATE KEY-----
+    MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDexampleKey1
+    MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDexampleKey2
+    -----END PRIVATE KEY-----
+---
+apiVersion: v1 # Core v1 API group for Pod
+kind: Pod # Mounts the ConfigMap and Secret as files into an application container
+metadata:
+  name: order-service-demo # Pod name
+spec:
+  containers:
+    - name: order-api # Application container
+      image: busybox:1.36 # Lightweight container image for testing file mounts
+      command: ["/bin/sh", "-c", "echo '=== config.yaml ==='; cat /etc/app/config.yaml; echo '=== db-connection.conf ==='; head -n 2 /run/secrets/app/db-connection.conf; sleep 3600"] # Prints mounted files and keeps Pod alive
+      volumeMounts:
+        - name: app-config-file-vol # Mounts ConfigMap keys as files under /etc/app
+          mountPath: /etc/app
+          readOnly: true # Prevents accidental edits inside the running container
+        - name: app-secret-files-vol # Mounts Secret keys as files under /run/secrets/app
+          mountPath: /run/secrets/app
+          readOnly: true # Read-only mount for sensitive files
+  volumes:
+    - name: app-config-file-vol # Volume backed by ConfigMap
+      configMap:
+        name: order-service-config
+    - name: app-secret-files-vol # Volume backed by Secret
+      secret:
+        secretName: order-service-credentials
+
+
+# kubectl apply -f app-config-secret-files.yaml
+# kubectl get pod order-service-demo
+# kubectl exec order-service-demo -- ls -la /etc/app /run/secrets/app
+# kubectl exec order-service-demo -- cat /etc/app/config.yaml
+# kubectl delete -f app-config-secret-files.yaml

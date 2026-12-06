@@ -1,0 +1,47 @@
+# What Calico Creates Under the Hood
+# Once tigera-operator.yaml and the Installation custom resource are applied, the operator reconciles and creates Calico's internal workloads and networking objects:
+
+# tigera-operator (Deployment in tigera-operator): Watches the Installation custom resource and manages Calico's lifecycle and upgrades.
+
+# calico-node (DaemonSet in calico-system): Runs on every node to configure CNI networking, assign Pod IPs from the IP pool, program routes/encapsulation, and enforce NetworkPolicy firewall rules using Felix (iptables/eBPF).
+
+# calico-kube-controllers (Deployment in calico-system): Watches Kubernetes Pod, Namespace, ServiceAccount, and NetworkPolicy objects to keep Calico's datastore/policy state synchronized.
+
+# Installation custom resource (operator.tigera.io/v1): Declares the IP pool CIDR (such as 192.168.0.0/16 to match kind's podSubnet) and encapsulation mode (such as VXLANCrossSubnet).
+
+# Calico is both a CNI (Container Network Interface) that wires Pod networking and a policy engine that enforces NetworkPolicy rules—and in Kubernetes manifests, you still write kind: NetworkPolicy (or Calico's own kind: NetworkPolicy / kind: GlobalNetworkPolicy under projectcalico.org/v3), rather than replacing ingress: and egress: with a calico: field.
+
+# When you install Calico, it runs its own controllers (calico-node DaemonSet, calico-kube-controllers Deployment, and Tigera Operator) in the background so your standard Deployments, Services, and NetworkPolicy resources actually get enforced.
+
+# Step 1: Create a kind Cluster Without Default CNI
+# Disable kind's built-in kindnet CNI using disableDefaultCNI: true and set podSubnet: 192.168.0.0/16 so Calico's default IP pool matches cleanly.
+
+# Save this as kind-no-cni.yaml:
+
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking:
+  disableDefaultCNI: true
+  podSubnet: "192.168.0.0/16"
+nodes:
+  - role: control-plane
+  - role: worker
+
+# Bash
+# kind create cluster --name calico-lab --config kind-no-cni.yaml
+# kubectl get nodes
+# Verification: Both nodes (calico-lab-control-plane and calico-lab-worker) appear with STATUS equal to NotReady because no CNI plugin is installed yet.
+
+# Step 2: Install Calico from Scratch
+# Install the Tigera Operator and Calico custom resources so Calico's operator, DaemonSet, and Deployments start in the cluster.
+
+# Bash
+# # On Kubernetes 1.36+ clusters, apply the v3 CRDs first (for 1.34-1.35, use v3_projectcalico_org-v1beta1.yaml)
+# kubectl create -f https://raw.githubusercontent.com/projectcalico/calico/v3.33.1/manifests/v3_projectcalico_org.yaml
+# kubectl create -f https://raw.githubusercontent.com/projectcalico/calico/v3.33.1/manifests/tigera-operator.yaml
+# kubectl create -f https://raw.githubusercontent.com/projectcalico/calico/v3.33.1/manifests/custom-resources.yaml
+
+# kubectl wait --for=condition=ready pod -l k8s-app=calico-node -n calico-system --timeout=180s
+# kubectl get nodes
+# kubectl get deploy,ds,svc -n calico-system
+# Verification: kubectl get nodes shows both nodes as Ready, and kubectl get deploy,ds,svc -n calico-system lists running Calico workloads (calico-node, calico-kube-controllers, and related system components).

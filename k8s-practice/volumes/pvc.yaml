@@ -1,0 +1,48 @@
+# PersistentVolumeClaim: storage that SURVIVES Pod deletion
+# kind ships a default StorageClass called "standard" that creates PVs automatically.
+
+#or else 
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: fast-local-storage
+provisioner: rancher.io/local-path # Default local provisioner on kind clusters
+volumeBindingMode: WaitForFirstConsumer # Waits until a Pod schedules on a node before binding
+---
+apiVersion: v1
+kind: PersistentVolumeClaim         # a REQUEST for storage. The Pod uses the claim, never the PV directly
+metadata:
+  name: my-pvc
+spec:
+  accessModes: ["ReadWriteOnce"]    # RWO: read-write by one node. Others: ReadOnlyMany, ReadWriteMany, ReadWriteOncePod
+  storageClassName: standard        # which StorageClass provisions it. Omit to use the cluster default
+  resources:
+    requests:
+      storage: 1Gi                  # size requested
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pvc-demo
+spec:
+  volumes:
+    - name: data
+      persistentVolumeClaim:        # volume source = a claim
+        claimName: my-pvc           # must match the PVC name above
+  containers:
+    - name: app
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "date >> /data/log.txt; cat /data/log.txt; sleep 3600"]
+      #  appends the current time to a file, then prints the whole file
+      volumeMounts:
+        - name: data
+          mountPath: /data          # files written here are stored on the PV
+
+# TRY:
+#   kubectl apply -f 04-pvc.yaml
+#   kubectl get pvc,pv               # PVC may stay Pending until the Pod is scheduled (WaitForFirstConsumer), then Bound
+#   kubectl logs pvc-demo
+#   kubectl delete pod pvc-demo
+#   kubectl apply -f 04-pvc.yaml     # recreate the Pod
+#   kubectl logs pvc-demo            # you now see TWO lines: the old data survived
+# CLEANUP: kubectl delete pvc my-pvc   (reclaimPolicy of "standard" is Delete, so the data goes too)

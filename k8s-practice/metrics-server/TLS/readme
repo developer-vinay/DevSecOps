@@ -1,0 +1,21 @@
+1. Why We Copied Only ca.crt (the Root/Cluster CA Public Cert)
+
+In TLS / X.509, verifying a server is different from authenticating a client:
+
+Client cert (like your RBAC cert): Has a private key + cert (e.g., CN=alice, O=developers) signed by the cluster CA so kube-apiserver knows who is calling it.
+
+Trust anchor (ca.crt): Contains only the CA's public certificate (never ca.key). When metrics-server connects to a kubelet over HTTPS (https://<node-ip>:10250), the kubelet presents its own server certificate, and metrics-server checks whether that server cert was signed by a CA in ca.crt.
+
+Why kube-root-ca.crt: Kubernetes automatically creates the kube-root-ca.crt ConfigMap containing the cluster's root CA public certificate, giving a quick way to grab that public CA cert into a Secret without logging into a node first.
+
+2.Why x509 Still Failed Even With the Cluster CA (IP SANs)
+
+Even when metrics-server has the right CA certificate:
+
+A TLS server certificate contains Subject Alternative Names (SANs) listing the valid DNS names or IP addresses (like IP Address:172.18.0.2).
+
+In kind, kubelets start with self-signed serving certificates that do not include the container IP (172.18.0.2, 172.18.0.3, 172.18.0.4) as IP SANs.
+
+Go's TLS check rejects the connection (cannot validate certificate for 172.18.0.2 because it doesn't contain any IP SANs) until the kubelet gets a certificate signed by the cluster CA that includes its IP SANs (via serverTLSBootstrap: true + approving the CSR).
+
+On kind (and default kubeadm setups without serverTLSBootstrap), the kubelet's self-signed or default cert doesn't include those node IP SANs, which caused:x509: cannot validate certificate for 172.18.0.2 because it doesn't contain any IP SANs

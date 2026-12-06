@@ -1,0 +1,29 @@
+# generic ephemeral volume: like emptyDir, but backed by a StorageClass
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ephemeral-demo
+spec:
+  volumes:
+    - name: scratch
+      ephemeral:                    # volume source type
+        volumeClaimTemplate:        # a PVC "recipe". Kubernetes creates the PVC when the Pod is created
+          spec:                     # same fields as a normal PVC spec
+            accessModes: ["ReadWriteOnce"]
+            storageClassName: standard      # which StorageClass to use
+            resources:
+              requests:
+                storage: 1Gi        # a real 1Gi volume, not just a soft limit
+  containers:
+    - name: app
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "echo hi > /scratch/a.txt; df -h /scratch; sleep 3600"]
+      volumeMounts:
+        - name: scratch
+          mountPath: /scratch
+
+# TRY:
+#   kubectl apply -f 05-ephemeral.yaml
+#   kubectl get pvc                  # a PVC named "ephemeral-demo-scratch" appeared (<pod>-<volume>)
+#   kubectl delete pod ephemeral-demo
+#   kubectl get pvc                  # the PVC is deleted automatically with the Pod

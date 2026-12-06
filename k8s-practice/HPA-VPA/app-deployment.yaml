@@ -1,0 +1,63 @@
+# Creates the target namespace for our autoscaling lab
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: autoscaling-lab
+---
+# Deploys a sample Nginx workload with CPU/memory requests required for autoscaling
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-scaler
+  namespace: autoscaling-lab
+spec:
+  # Initial replica count before HPA or manual scaling adjusts it
+  replicas: 2
+  # Matches Pods carrying the app=web-scaler label
+  selector:
+    matchLabels:
+      app: web-scaler
+  template:
+    metadata:
+      labels:
+        app: web-scaler
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.27.3-alpine
+          ports:
+            # Port exposed inside the Nginx container
+            - containerPort: 80
+          resources:
+            # Baseline resources requested by the scheduler; HPA uses requests to compute % utilization
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            # Upper ceiling to stop a runaway container from consuming unlimited node resources
+            limits:
+              cpu: 250m
+              memory: 256Mi
+
+
+
+# Commands to Apply, Verify & Clean Up1.Deploy the workload and HPA:
+#1 min.Apply app-deployment.yaml and hpa-demo.yaml, then check that metrics-server is available so HPA can read live CPU metrics.Verification: kubectl get deploy,hpa -n autoscaling-lab shows web-scaler and web-scaler-hpa, and kubectl top pods -n autoscaling-lab returns CPU/memory usage (if metrics-server is installed).
+#2.Check VPA CRD availability before applying vpa-demo.yaml:1 min.Check whether verticalpodautoscalers.autoscaling.k8s.io exists on your cluster; apply vpa-demo.yaml if present.Verification: kubectl get crd | grep verticalpodautoscalers lists the VPA CRD if installed, or returns empty if VPA has not been installed yet.
+#3.Clean up lab resources and directory:1 min.Delete the autoscaling-lab namespace and remove the local autoscaling-lab folder.Verification: kubectl get ns autoscaling-lab reports NotFound.
+
+# kubectl apply -f app-deployment.yaml
+
+# kubectl apply -f hpa-demo.yaml
+
+# kubectl get deploy,pods,hpa -n autoscaling-lab
+# kubectl top pods -n autoscaling-lab || true
+
+# # Apply VPA manifest only if VPA CRD is installed in your cluster
+# if kubectl get crd verticalpodautoscalers.autoscaling.k8s.io >/dev/null 2>&1; then
+#   kubectl apply -f vpa-demo.yaml
+#   kubectl get vpa -n autoscaling-lab
+# fi
+
+# # Clean up
+# kubectl delete ns autoscaling-lab --ignore-not-found
+# cd .. && rm -rf autoscaling-lab

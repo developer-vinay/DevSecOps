@@ -1,0 +1,20 @@
+Custom Resource Definitions (CRDs)—how you extend the Kubernetes API with your own custom resource types so you can manage domain-specific objects with standard kubectl workflows.
+
+Real-Time Use Cases: Why CRDs Matter in Production
+
+Platform & Internal Developer Self-Service: Instead of handing developers raw Deployment + Service + Ingress + HorizontalPodAutoscaler YAMLs, a platform team defines a custom resource like WebApp or DatabaseCluster with just a few clean fields (tier, replicas, backupWindow).
+
+Third-Party Infrastructure & Add-Ons: Tools you've already seen—like Calico (Installation, IPPool), Gateway API (GatewayClass, Gateway, HTTPRoute), Prometheus Operator, and cert-manager—register CRDs so Kubernetes validates and stores their configuration natively.
+
+Declarative Policy, GitOps & Automation: Because custom resources live in etcd and go through the Kubernetes API server, tools like kubectl, Kustomize, Helm, RBAC, and ArgoCD can manage them with standard access controls and version history.
+
+1. Core CRD Concepts & How They Interlink
+CustomResourceDefinition (Cluster-scoped): Teaches kube-apiserver about a new resource kind (apiextensions.k8s.io/v1), its API group/versions (spec.group, spec.versions), scope (Namespaced or Cluster), plural/singular/short names (spec.names), and validation schema (openAPIV3Schema).
+
+Custom Resource (CR): An actual instance of that CRD (for example, an AppRelease object inside namespace shop). Without a controller watching it, a CR is declarative state stored in etcd—it doesn't automatically spawn Pods unless a controller/operator watches it.
+
+Schema Validation (openAPIV3Schema): kube-apiserver automatically validates fields, types, required keys, enums, and min/max bounds when you kubectl apply a custom resource—rejecting bad configs before they ever reach etcd.
+
+Subresources (status & scale): Enabling status separates desired spec (spec) from observed state (status) so controllers can update status without race conditions on spec; enabling scale allows kubectl scale or HPA integration.
+
+Interlink with RBAC & Operators: Because a CRD creates real REST endpoints under /apis/<group>/<version>/..., you can restrict who can get, create, or update custom resources using standard Role / ClusterRole RBAC—and pair the CRD with a Kubernetes Operator to reconcile CRs into real Deployments, Services, or external cloud resources.

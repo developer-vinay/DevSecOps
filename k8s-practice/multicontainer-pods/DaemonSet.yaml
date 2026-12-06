@@ -1,0 +1,28 @@
+apiVersion: apps/v1 # DaemonSet lives in apps/v1
+kind: DaemonSet # Guarantees one Pod per matching node
+metadata:
+  name: host-security-sensor # Identifies the node-level security agent
+  namespace: kube-system # Commonly placed in a system/security namespace
+spec:
+  selector:
+    matchLabels:
+      app: host-security-sensor # Links DaemonSet to its Pods
+  template:
+    metadata:
+      labels:
+        app: host-security-sensor # Label on each spawned node Pod
+    spec:
+      hostPID: true # Allows inspecting host processes (used carefully by host-level security/monitoring agents)
+      containers:
+        - name: sensor # Agent container name
+          image: busybox:1.36 # Stand-in for a host security/log agent image in local testing
+          command: ["/bin/sh", "-c", "while true; do echo \"Scanning host $(hostname) at $(date)\"; sleep 30; done"] # Simulates continuous local host monitoring
+          volumeMounts:
+            - name: host-var-log # Mounts host /var/log into the container
+              mountPath: /host/var/log # Read/collection path inside container
+              readOnly: true # Prevents the agent from accidentally modifying host logs
+      volumes:
+        - name: host-var-log # HostPath volume definition
+          hostPath:
+            path: /var/log # Directory on the underlying node
+            type: Directory # Requires /var/log to exist on the node

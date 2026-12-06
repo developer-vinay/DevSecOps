@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: testpod
+spec:
+  containers:
+    - name: testpod
+      image: nginx        
+      ports:  
+  nodeSelector:
+    disktype: ssd

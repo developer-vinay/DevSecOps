@@ -1,0 +1,30 @@
+
+# 2. ExternalName Service: Giving an External Service a Clean In-Cluster DNS Name
+# Real-Time Problem It Solves
+# Imagine your application connects to a managed external database (like AWS RDS) or a third-party payment/partner endpoint outside your Kubernetes cluster. Today it uses prod-orders-db.c9xyz123.ap-south-1.rds.amazonaws.com.
+
+# If teams hardcode that long external FQDN everywhere, and later you migrate databases or switch to a failover endpoint, you have to update configs across many apps.
+
+# A type: ExternalName Service creates an internal Kubernetes DNS record (orders-db.prod.svc.cluster.local) that resolves via a DNS CNAME to externalName (prod-orders-db.c9xyz123.ap-south-1.rds.amazonaws.com).
+
+# Crucial Catch: How ExternalName Actually Works
+# ExternalName does NOT proxy traffic or use kube-proxy / Endpoints: Unlike ClusterIP or LoadBalancer, there are no Pod selectors, no Endpoints, and no kube-proxy IP tables/IPVS load balancing behind an ExternalName Service. CoreDNS simply returns a CNAME pointing to spec.externalName.
+
+# Because it is a DNS CNAME, your client/HTTP/DB library must support CNAME resolution cleanly (most do, though some strict TLS/SNI or hostname-checking clients expect specific host headers/SNI behavior).
+
+
+
+
+
+
+apiVersion: v1 # Core v1 API group for Service
+kind: Service # Maps an internal cluster DNS name to an external DNS name via CNAME
+metadata:
+  name: orders-db # Internal DNS name becomes orders-db.<namespace>.svc.cluster.local
+spec:
+  type: ExternalName # No selector, no ClusterIP proxy, no Endpoints
+  externalName: orders-db-prod.example.internal # Target external FQDN returned in DNS CNAME lookup
+  ports:
+    - name: postgres # Optional informational port entry
+      port: 5432 # Port number
+      protocol: TCP # Protocol

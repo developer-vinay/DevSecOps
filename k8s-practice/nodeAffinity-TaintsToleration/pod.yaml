@@ -1,0 +1,37 @@
+apiVersion: v1 # Core API version for Pod
+kind: Pod # Normal web Pod with NO toleration and NO node affinity
+metadata:
+  name: normal-cart-pod # Represents regular application traffic
+spec:
+  containers:
+    - name: cart # Container name
+      image: nginx:1.24 # Sample web server image
+---
+apiVersion: v1 # Core API version for Pod
+kind: Pod # Pod using BOTH toleration and node affinity
+metadata:
+  name: dedicated-fraud-pod # Workload intended for the dedicated node
+spec:
+  tolerations: # Allows crossing the NoSchedule taint on the dedicated node
+    - key: "dedicated"
+      operator: "Equal"
+      value: "fraud"
+      effect: "NoSchedule"
+  affinity: # Directs the Pod specifically to nodes with label dedicated=fraud
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: dedicated
+                operator: In
+                values:
+                  - "fraud"
+  containers:
+    - name: worker # Container name
+      image: busybox:1.36 # Lightweight container image for lab testing
+      command: ["/bin/sh", "-c", "echo \"Fraud worker running on $(hostname)\"; sleep 3600"]
+
+
+
+# kubectl label nodes dev-cluster-worker2 dedicated=fraud
+# kubectl taint nodes dev-cluster-worker2 dedicated=fraud:NoSchedule

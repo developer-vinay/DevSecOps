@@ -1,0 +1,25 @@
+apiVersion: apps/v1 # Uses the stable apps/v1 API group for Deployment controllers
+kind: Deployment # Declares a Deployment that manages a ReplicaSet and Pods
+metadata:
+  name: billing-worker # Name of the Deployment managed with Recreate
+  labels:
+    app: billing-worker # Label identifying this workload
+spec:
+  replicas: 1 # Single active replica avoids concurrent writes to a single-attach volume
+  strategy:
+    type: Recreate # Terminates existing Pods first before creating new Pods
+  selector:
+    matchLabels:
+      app: billing-worker # Matches Pods with app=billing-worker
+  template:
+    metadata:
+      labels:
+        app: billing-worker # Label attached to Pods so the ReplicaSet and Service match them
+    spec:
+      containers:
+        - name: worker # Container name inside the Pod
+          image: busybox:1.36 # Initial image version before update
+          command: ["/bin/sh", "-c", "echo 'v1 running'; sleep 3600"] # Keeps container running for testing
+
+
+# Verification: During the rollout, old Pods reach Terminating before replacement Pods start, and kubectl rollout status deploy/billing-worker finishes with successfully rolled out.

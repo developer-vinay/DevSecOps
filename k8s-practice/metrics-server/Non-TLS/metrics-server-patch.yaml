@@ -1,0 +1,44 @@
+# Running Metrics Server on a kind (Kubernetes IN Docker) cluster is a common local lab setup so you can use kubectl top and test Horizontal Pod Autoscaler (HPA) or Vertical Pod Autoscaler (VPA) without spinning up cloud nodes. Because kind runs cluster nodes as Docker containers with self-signed/container-IP kubelet serving certificates, Metrics Server typically needs --kubelet-insecure-tls (and preferring InternalIP) in local kind environments so TLS verification doesn't block kubelet scraping.
+
+# Real-Time Use Cases (Why Local kind + Metrics Server Matters)
+# Local CI/CD & Autoscaling Validation: Engineers test HPA scale-up/scale-down thresholds and load scripts locally in kind before pushing changes to staging or production clusters.
+
+# Pre-Flight Cluster Add-On Testing: DevOps/platform engineers validate Helm charts, Kustomize overlays, RBAC, and metrics.k8s.io API availability against ephemeral kind clusters in pipelines.
+
+# Lightweight Local Debugging: Running Metrics Server (~1m CPU and ~2MiB memory per node baseline, polling every ~15s) gives instant kubectl top nodes and kubectl top pods visibility without the overhead of a full Prometheus/Grafana stack on your laptop.
+
+
+# Patches the metrics-server Deployment to accept kind's self-signed kubelet TLS certs
+spec:
+  template:
+    spec:
+      containers:
+        - name: metrics-server
+          args:
+            # Keeps default flags needed by metrics-server
+            - --cert-dir=/tmp
+            - --secure-port=4443
+            # Prefers InternalIP when scraping kind node kubelets
+            - --kubelet-preferred-address-types=InternalIP,ExternalIP,Hostname
+            - --kubelet-use-node-status-port
+            # Polls metrics every 15 seconds
+            - --metric-resolution=15s
+            # Allows scraping kubelet HTTPS endpoints in local kind clusters without CA errors
+            - --kubelet-insecure-tls
+
+
+# # 2. Install upstream metrics-server components
+# kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+
+# # 3. Apply the kind patch (or use a one-line kubectl json patch)
+# kubectl patch deployment metrics-server -n kube-system --patch-file metrics-server-patch.yaml
+
+# # 4. Wait for rollout and check node/pod metrics
+# kubectl rollout status deployment/metrics-server -n kube-system
+# kubectl top nodes
+# kubectl top pods -A
+
+# # 5. Clean up kind cluster and lab directory when finished
+# kind delete cluster --name kind-metrics
+# cd .. && rm -rf kind-metrics-lab
+# (Note: Passing --kubelet-insecure-tls skips kubelet certificate verification and is intended for local/testing clusters like kind—in production clusters, configure proper kubelet serving certificates/CA trust instead.)

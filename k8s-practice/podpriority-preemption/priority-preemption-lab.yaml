@@ -1,0 +1,78 @@
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: low-batch-priority
+value: -100
+preemptionPolicy: PreemptLowerPriority
+description: "Low-priority batch/background workloads that can be preempted under capacity pressure"
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: high-critical-priority
+value: 10000
+preemptionPolicy: PreemptLowerPriority
+description: "High-priority production workloads that can preempt lower-priority Pods"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: batch-worker-low
+  namespace: shop
+  labels:
+    tier: batch
+spec:
+  priorityClassName: low-batch-priority
+  containers:
+    - name: batch
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "echo running low-priority batch; sleep 3600"]
+      resources:
+        requests:
+          cpu: "100m"
+          memory: "128Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: checkout-api-high
+  namespace: shop
+  labels:
+    tier: critical
+spec:
+  priorityClassName: high-critical-priority
+  containers:
+    - name: api
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "echo running high-priority checkout; sleep 3600"]
+      resources:
+        requests:
+          cpu: "100m"
+          memory: "128Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+
+
+# Commands to Inspect, Test & Clean Up
+
+# kubectl apply -f priority-preemption-lab.yaml
+
+# # 1. Inspect PriorityClasses and resolved Pod priorities
+# kubectl get priorityclass
+# kubectl get pods -n shop -o custom-columns=NAME:.metadata.name,PRIORITY_CLASS:.spec.priorityClassName,PRIORITY:.spec.priority,STATUS:.status.phase,NODE:.spec.nodeName
+
+# # 2. Check scheduler events (including Preempted messages when preemption occurs)
+# kubectl get events -n shop --sort-by=.lastTimestamp
+
+# # 3. Clean up lab resources
+# kubectl delete -f priority-preemption-lab.yaml
+# Verification: kubectl get pods -n shop -o custom-columns=... shows checkout-api-high with PRIORITY 10000 and batch-worker-low with PRIORITY -100, while kubectl get events -n shop records scheduling and any preemption events.

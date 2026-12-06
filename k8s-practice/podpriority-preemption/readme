@@ -1,0 +1,21 @@
+Real-Time Use Cases: Why Priority & Preemption Matter in Production
+
+Incident & Outage Response (critical > default > batch/best-effort): When an alert fires or traffic spikes, incident response tools, core APIs (orders-api), or payment services need guaranteed scheduling even if batch jobs or dev workloads are consuming node capacity.
+
+Batch Jobs vs. Online Microservices: Nightly report generators, log-indexing jobs, or ML/data tasks can use a low PriorityClass so they run when spare capacity exists, without starving latency-sensitive user services.
+
+Node Capacity Crunch During Rollouts: During a rolling Deployment update or node pressure event, high-priority Pods can preempt lower-priority Pods on a node so critical workloads stay running rather than sitting Pending.
+
+1. Core Concepts & How They Interlink
+
+PriorityClass (Cluster-scoped): A non-namespaced object that assigns an integer value (higher integer = higher priority). Negative values are allowed for low-priority/preemptible workloads; positive values are typically reserved for critical workloads.
+
+Pod priorityClassName & priority: A Pod references a PriorityClass via spec.priorityClassName. The kube-scheduler resolves this into a numeric spec.priority on the Pod (defaulting to 0 if unset).
+
+Scheduling Order (Priority Queue): When Pods wait to be scheduled, the scheduler sorts the queue by priority so higher-priority Pods are evaluated ahead of lower-priority ones.
+
+Preemption (Eviction for Higher Priority): If a high-priority Pod cannot be scheduled because a node lacks resources (CPU/memory), the scheduler can select lower-priority victim Pods on a node to evict (Terminating), freeing resources so the high-priority Pod can schedule.
+
+preemptionPolicy (PreemptLowerPriority vs. Never): A PriorityClass can set preemptionPolicy: Never so a Pod gets queue priority (scheduled ahead of lower-priority waiting Pods) without evicting already-running Pods.
+
+Interlink with Requests/Limits, QoS, and PDBs: Preemption relies on Pod resource requests (what the scheduler accounts for), respects PodDisruptionBudgets (PDB) where possible during graceful eviction, and works alongside Node Affinity, Taints/Tolerations, and ResourceQuota (you can even scope ResourceQuota per PriorityClass).

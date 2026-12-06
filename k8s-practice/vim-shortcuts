@@ -1,0 +1,97 @@
+Vim works through **modes**—keys perform different actions depending on whether you are navigating (**Normal** mode), typing text (**Insert** mode), selecting text (**Visual** mode), or running file/search commands (**Command-line** mode). Always press `Esc` to return to Normal mode.
+
+---
+
+### Modes
+
+| Key | Mode | Purpose |
+| --- | --- | --- |
+| `Esc` | **Normal** | Navigate, delete, copy, and run editing commands (default mode) |
+| `i` / `a` | **Insert** | Type text before (`i`) or after (`a`) the cursor |
+| `I` / `A` | **Insert** | Type at the start (`I`) or end (`A`) of the current line |
+| `o` / `O` | **Insert** | Open a new line below (`o`) or above (`O`) and enter Insert mode |
+| `v` | **Visual** | Highlight characters |
+| `V` | **Visual Line** | Highlight entire lines |
+| `Ctrl + v` | **Visual Block** | Highlight rectangular columns (great for editing YAML indentation) |
+| `:` | **Command-line** | Run save, quit, search-and-replace, and settings commands |
+
+---
+
+### Movement (Normal Mode)
+
+| Key | Action |
+| --- | --- |
+| `h` / `j` / `k` / `l` | Move left / down / up / right |
+| `w` / `b` | Jump forward / backward by one word |
+| `e` | Jump to the end of the current word |
+| `0` / `^` | Jump to start of line (`0`) / first non-blank character (`^`) |
+| `$` | Jump to the end of the current line |
+| `gg` / `G` | Jump to the very top (`gg`) or very bottom (`G`) of the file |
+| `:<number>` or `<number>G` | Jump to a specific line number (e.g., `:25` or `25G`) |
+| `Ctrl + d` / `Ctrl + u` | Scroll half a page down / up |
+| `%` | Jump between matching brackets `()`, `{}`, `[]` |
+
+---
+
+### Editing, Deleting, Copying & Pasting (Normal Mode)
+
+Vim commands combine an **operator** (action) with a **motion** (target).
+
+* **Undo & Redo**
+* `u`: Undo last change
+* `Ctrl + r`: Redo undone change
+* `.`: Repeat the last change command
+
+
+* **Deleting & Changing**
+* `x`: Delete character under the cursor
+* `dd`: Cut (delete) the entire current line (`3dd` cuts 3 lines)
+* `dw`: Delete from cursor to the start of the next word
+* `d$` or `D`: Delete from cursor to the end of the line
+* `cw`: Change (delete and enter Insert mode) to the end of the word
+* `cc` or `S`: Change the entire current line
+* `r<char>`: Replace a single character under the cursor without entering Insert mode
+
+
+* **Copying (Yanking) & Pasting**
+* `yy`: Copy (yank) the current line (`5yy` copies 5 lines)
+* `yw`: Copy from cursor to the next word
+* `p` / `P`: Paste after/below (`p`) or before/above (`P`) the cursor
+
+
+
+---
+
+### Search & Replace
+
+| Command | Action |
+| --- | --- |
+| `/pattern` | Search forward for `pattern` |
+| `?pattern` | Search backward for `pattern` |
+| `n` / `N` | Jump to next (`n`) or previous (`N`) search match |
+| `*` | Search forward for the exact word under the cursor |
+| `:noh` | Clear search highlight |
+| `:%s/old/new/g` | Replace all occurrences of `old` with `new` across the entire file |
+| `:%s/old/new/gc` | Replace all occurrences with confirmation (`y`/`n`) for each match |
+
+---
+
+### Saving, Quitting & Useful Settings (Command-Line Mode)
+
+| Command | Action |
+| --- | --- |
+| `:w` | Save (write) the file |
+| `:q` | Quit (fails if there are unsaved changes) |
+| `:wq` or `:x` or `ZZ` | Save and quit |
+| `:q!` or `ZQ` | Quit without saving (discard all changes) |
+| `:set nu` / `:set nonu` | Show / hide line numbers |
+| `:set paste` | Prevent auto-indentation mangling when pasting YAML/code |
+
+---
+
+### Quick Kubernetes YAML Workflow Tip
+
+When editing Kubernetes manifests in Vim, these combinations save the most time:
+
+* **Comment out multiple lines:** Press `Ctrl + v`, press `j` to select lines, press `Shift + i`, type `#`, then press `Esc`.
+* **Fix indentation on a block:** Press `V`, select lines with `j`/`k`, then press `>` to indent right or `<` to indent left (press `.` to repeat).

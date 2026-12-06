@@ -1,0 +1,102 @@
+Imagine your team has a node (dev-cluster-worker2) reserved for heavy ML/batch workloads or scheduled for hardware maintenance. If ordinary web Pods land on that node, they can steal scarce resources or get disrupted when maintenance happens.
+
+Taints and Tolerations work as a repulsion filter (not a guarantee of placement):
+
+Taints live on Nodes (kubectl taint): A taint tells the scheduler, "Do not schedule Pods onto this node unless they tolerate this taint."
+If a Pod's toleration matches a node's taint on `key` (and `value`), **but the `effect` does not match**, the toleration **does not apply** to that taint. Kubernetes treats the Pod as having **no toleration** for that specific taint.
+
+---
+
+### What Happens When `key` and `value` Match, but `effect` Differs
+
+Suppose a node has taint `dedicated=gpu:NoSchedule`, and a Pod has:
+
+```yaml
+tolerations:
+  - key: "dedicated"
+    operator: "Equal"
+    value: "gpu"
+    effect: "NoExecute" # Does NOT match NoSchedule on the node
+
+```
+
+* Because `effect` is `NoExecute` instead of `NoSchedule`, this toleration **fails to match** the `dedicated=gpu:NoSchedule` taint.
+* The scheduler treats the Pod as **not tolerating** `NoSchedule`, so it will **not** schedule the Pod onto that node (unless another toleration in the Pod's `tolerations` list does match, such as one with `effect: "NoSchedule"` or `effect` omitted to match any effect).
+* **Wildcard / catch-all `effect`:** If you omit `effect` completely in the toleration (`effect` left blank), it matches **all** effects (`NoSchedule`, `PreferNoSchedule`, and `NoExecute`) for that matching `key`/`value`.
+
+---
+
+### Real-Time Examples for Each Taint Effect
+
+#### 1. `NoSchedule` — Reserving Dedicated Nodes Without Evicting Current Pods
+
+* **Real-time scenario:** Your team has a node (`worker-db`) with fast local NVMe SSDs reserved for database/stateful workloads. You want to stop stateless web Pods from landing there in the future, while leaving any already-running Pods on `worker-db` untouched.
+* **Taint the node:**
+```bash
+kubectl taint nodes worker-db storage=nvme:NoSchedule
+
+```
+
+
+* **Matching Pod toleration:**
+```yaml
+tolerations:
+  - key: "storage"
+    operator: "Equal"
+    value: "nvme"
+    effect: "NoSchedule"
+
+```
+
+
+* **Result:** New Pods without this toleration are blocked from `worker-db`; existing Pods already on `worker-db` keep running.
+
+#### 2. `PreferNoSchedule` — Softly Avoiding a Noisy or Low-Headroom Node
+
+* **Real-time scenario:** `worker-3` has slightly higher background CPU load or sits in a rack you prefer to avoid under normal traffic, **but** during a traffic spike you still want `kube-scheduler` to use `worker-3` rather than leaving Pods stuck in `Pending`.
+* **Taint the node:**
+```bash
+kubectl taint nodes worker-3 load-preference=avoid:PreferNoSchedule
+
+```
+
+
+* **Pod without toleration:** The scheduler tries other nodes first (`worker-1`, `worker-2`), and falls back to `worker-3` only if other nodes cannot fit the Pod.
+
+#### 3. `NoExecute` — Evicting Existing Pods & Blocking New Ones (with Grace Period)
+
+* **Real-time scenario:** A node (`worker-4`) is running into kernel/network instability or needs to shed non-critical workloads immediately while giving critical Pods a short grace window (`tolerationSeconds`) before eviction.
+* **Taint the node:**
+```bash
+kubectl taint nodes worker-4 health=degraded:NoExecute
+
+```
+
+
+* **Pod tolerating `NoExecute` for 60 seconds:**
+```yaml
+tolerations:
+  - key: "health"
+    operator: "Equal"
+    value: "degraded"
+    effect: "NoExecute"
+    tolerationSeconds: 60
+
+```
+
+
+* **Result:** Any Pod on `worker-4` **without** a `health=degraded:NoExecute` toleration is evicted right away; a Pod **with** `tolerationSeconds: 60` can stay up to 60 seconds if the taint remains, then gets evicted if it's still present.
+
+---
+
+### Quick Verification Commands
+
+```bash
+kubectl describe node worker-db | grep -A 3 Taints
+kubectl get pods -o wide
+
+```
+
+*Verification:* Confirm `Taints:` shows `<key>=<value>:<effect>` on the target node and check `NODE` in `kubectl get pods -o wide` to see how Pods with and without matching effects are placed.
+
+Ready to move on to **Node Affinity** next?

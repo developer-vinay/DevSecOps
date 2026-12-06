@@ -1,0 +1,45 @@
+apiVersion: apps/v1 # Deployment API group
+kind: Deployment # Application workload scaled by the HPA
+metadata:
+  name: checkout-api # Target Deployment name
+spec:
+  replicas: 2 # Initial replica count
+  selector:
+    matchLabels:
+      app: checkout-api # Pod selector
+  template:
+    metadata:
+      labels:
+        app: checkout-api # Pod label
+    spec:
+      containers:
+        - name: api # Application container
+          image: nginx:1.24 # Sample web image
+          ports:
+            - containerPort: 80 # Listening port
+          resources:
+            requests:
+              cpu: "100m" # Required baseline for CPU utilization percentage in HPA
+              memory: "64Mi" # Memory request
+            limits:
+              cpu: "250m" # CPU ceiling
+              memory: "128Mi" # Memory ceiling
+---
+apiVersion: autoscaling/v2 # Autoscaling v2 API for CPU/memory HPAs
+kind: HorizontalPodAutoscaler # Scales Deployment replicas based on Metrics Server data
+metadata:
+  name: checkout-api-hpa # HPA name
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1 # Target API version
+    kind: Deployment # Target resource kind
+    name: checkout-api # Target Deployment name
+  minReplicas: 2 # Minimum replicas during low traffic
+  maxReplicas: 6 # Maximum replicas during traffic spikes
+  metrics:
+    - type: Resource # Uses resource metrics from Metrics Server
+      resource:
+        name: cpu # Metric name: cpu
+        target:
+          type: Utilization # Targets average CPU utilization percentage
+          averageUtilization: 70 # Scales up when average CPU exceeds 70% of requests

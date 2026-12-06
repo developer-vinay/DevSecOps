@@ -1,0 +1,56 @@
+# csi: the plug-in standard that storage vendors use. You normally use it via StorageClass + PVC.
+# These need a CSI driver installed. They will NOT work on plain kind. Read them to learn the pattern.
+
+# ---------- A) Dynamic provisioning with a cloud CSI driver (AWS example) ----------
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: fast-ssd
+provisioner: ebs.csi.aws.com        # the CSI driver's name. This is what makes it "CSI"
+parameters:                         # driver-specific options, passed straight to the driver
+  type: gp3                         # AWS disk type
+  fsType: ext4                      # filesystem to format with
+reclaimPolicy: Delete               # delete the disk when the PVC is deleted
+allowVolumeExpansion: true          # lets you grow the PVC later by editing its size
+volumeBindingMode: WaitForFirstConsumer   # create the disk in the zone where the Pod lands
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: db-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: fast-ssd        # points at the class above, so the CSI driver creates the disk
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: csi-demo
+spec:
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: db-data
+    # ---------- B) Inline CSI volume (only drivers that support ephemeral mode) ----------
+    # Example: Secrets Store CSI driver mounting secrets from a vault as files
+    # - name: secrets
+    #   csi:
+    #     driver: secrets-store.csi.k8s.io      # which installed driver handles this volume
+    #     readOnly: true
+    #     volumeAttributes:                     # driver-specific settings
+    #       secretProviderClass: my-vault-class # a driver-specific object defining what to fetch
+  containers:
+    - name: app
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      volumeMounts:
+        - name: data
+          mountPath: /var/lib/data
+
+# Useful commands on any cluster:
+#   kubectl get storageclass         # list classes and their provisioner (the CSI driver)
+#   kubectl get csidrivers           # CSI drivers installed in the cluster
+# To practice CSI on kind, install the csi-driver-host-path sample driver from the Kubernetes CSI project.

@@ -1,0 +1,83 @@
+macOS `zsh` uses Emacs-style line-editing shortcuts by default. Mastering these lets you jump around, edit, and clear long `kubectl` commands without touching your mouse or holding down arrow keys.
+
+---
+
+### 1. Cursor Movement (Navigation)
+
+| Shortcut | Action |
+| --- | --- |
+| **`Ctrl + a`** | Jump to the very **beginning** of the line |
+| **`Ctrl + e`** | Jump to the very **end** of the line |
+| **`Option + Left Arrow`** *(or `Esc` then `b`)* | Move **one word left** |
+| **`Option + Right Arrow`** *(or `Esc` then `f`)* | Move **one word right** |
+| **`Ctrl + f` / `Ctrl + b**` | Move **one character** forward (`f`) / backward (`b`) |
+| **`Ctrl + xx`** *(press `Ctrl + x` twice)* | Toggle cursor between its **current position** and the **start of the line** |
+
+> **Tip for macOS Terminal / iTerm2:** If `Option + Left/Right Arrow` prints `[D` or `[C` instead of jumping words, open Terminal **Settings → Profiles → Keyboard** and check **"Use Option as Meta key"** (in iTerm2: **Settings → Profiles → Keys → Left Option Key: Esc+**).
+
+---
+
+### 2. Deleting & Cutting Text
+
+Every deletion shortcut below saves the removed text into a paste buffer (the "kill ring") so you can paste it back later if needed.
+
+| Shortcut | Action |
+| --- | --- |
+| **`Ctrl + w`** | Delete the **word before** the cursor (great for fixing a mistyped flag or resource name) |
+| **`Option + d`** *(or `Esc` then `d`)* | Delete the **word after** the cursor |
+| **`Ctrl + u`** | Delete everything from the cursor **back to the start** of the line |
+| **`Ctrl + k`** | Delete everything from the cursor **forward to the end** of the line |
+| **`Ctrl + d`** | Delete the **character under** the cursor (note: on an empty prompt, `Ctrl + d` exits the shell) |
+| **`Ctrl + h`** | Delete the **character before** the cursor (same as Backspace) |
+
+---
+
+### 3. Pasting, Undoing & Fixing Typos
+
+| Shortcut | Action |
+| --- | --- |
+| **`Ctrl + y`** | **Paste** ("yank") the last text you deleted with `Ctrl + w`, `Ctrl + u`, or `Ctrl + k` |
+| **`Ctrl + _`** *(or `Ctrl + x` then `Ctrl + u`)* | **Undo** the last line edit |
+| **`Ctrl + t`** | **Swap** (transpose) the two characters around the cursor (fixes fast-typing typos like `kcubetl`) |
+| **`Option + t`** *(or `Esc` then `t`)* | **Swap** the current word with the previous word |
+| **`Option + u` / `Option + l**` | Convert the word after the cursor to **UPPERCASE** (`u`) or **lowercase** (`l`) |
+
+---
+
+### 4. History & Argument Reuse (Huge Time-Savers for `kubectl`)
+
+| Shortcut | Action |
+| --- | --- |
+| **`Ctrl + r`** | Search command history **backward** incrementally |
+| **`Ctrl + p` / `Ctrl + n**` | Step to the **previous** (`p`) or **next** (`n`) command in history (same as Up/Down arrows) |
+| **`Option + .`** *(or `Esc` then `.`)* | Insert the **last argument** of the previous command (press repeatedly to cycle older last arguments) |
+| **`!!`** *(type and press `Space` or `Enter`)* | Repeat the **entire previous command** (e.g., `sudo !!`) |
+| **`!$`***(type and press `Space` or `Enter`)* | Expand to the **last word/argument** of the previous command |
+
+**Example with `Option + .` in Kubernetes:**
+
+1. Run: `kubectl get pod checkout-api-7f9d4b6c8-x2k9p -n prod`
+2. Next, type `kubectl logs ` and press **`Option + .`** — `zsh` automatically pastes `-n prod`, and pressing `Option + .` again cycles to `checkout-api-7f9d4b6c8-x2k9p`.
+
+---
+
+### 5. Screen & Process Control
+
+| Shortcut | Action |
+| --- | --- |
+| **`Ctrl + l`** | **Clear** the terminal screen while keeping whatever you are currently typing on the prompt |
+| **`Ctrl + c`** | **Cancel/abort** the running command or discard the current line |
+| **`Ctrl + z`** | **Suspend** (pause) a running foreground process (resume it with `fg` or run in background with `bg`) |
+| **`Tab`** | Autocomplete commands, filenames, and `kubectl` resources/flags (if `kubectl` completion is enabled) |
+
+---
+
+### Practice Drill (5 Shortcuts That Cover 90% of Daily Edits)
+
+If you only memorize five to start with, drill these in your terminal:
+
+1. **`Ctrl + a`** / **`Ctrl + e`** — jump to start or end of line.
+2. **`Ctrl + w`** — delete the last word.
+3. **`Ctrl + u`** — wipe the line before the cursor.
+4. **`Ctrl + l`** — clear screen without losing your typed command.
+5. **`Option + .`** — reuse the last argument from your previous command.

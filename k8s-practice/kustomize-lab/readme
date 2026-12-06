@@ -1,0 +1,60 @@
+
+Real-Time Scenario: Small orders-api Service Across dev and prod
+Imagine you maintain a small orders-api service (Deployment + Service + ConfigMap). Both dev and prod share the same base manifests, while environment-specific overlays adjust only what differs (replicas, ConfigMap message, and name prefix/labels).
+
+Step 1: Create the Folder & File Structure from Scratch
+Start by creating kustomize-lab with base/, overlays/dev/, and overlays/prod/ right inside your terminal:
+
+Bash
+mkdir -p kustomize-lab/base kustomize-lab/overlays/dev kustomize-lab/overlays/prod
+cd kustomize-lab
+
+touch base/deployment.yaml base/service.yaml base/configmap.yaml base/kustomization.yaml
+touch overlays/dev/kustomization.yaml overlays/prod/kustomization.yaml
+
+find . -maxdepth 4 | sort
+Verification: find . -maxdepth 4 | sort shows ./base and ./overlays/dev + ./overlays/prod with the six YAML files ready to populate.
+
+
+
+
+(Note: Kustomize automatically updates name references—such as orders-config inside deployment.yaml—when namePrefix is applied, and note that patches targets orders-config before namePrefix is prefixed onto generated resource names.)
+
+Step 4: Preview, Apply, Verify & Clean Up
+Bash
+# Create target namespaces
+kubectl create namespace shop-dev --dry-run=client -o yaml | kubectl apply -f -
+kubectl create namespace shop-prod --dry-run=client -o yaml | kubectl apply -f -
+
+# 1. Preview rendered YAML for dev and prod first (no cluster changes yet)
+kubectl kustomize overlays/dev
+kubectl kustomize overlays/prod
+
+# 2. Apply both overlays
+kubectl apply -k overlays/dev
+kubectl apply -k overlays/prod
+
+# 3. Verify replicas, ConfigMaps, and Services across both namespaces
+kubectl get deploy,svc,cm,pods -n shop-dev
+kubectl get deploy,svc,cm,pods -n shop-prod
+kubectl get configmap prod-orders-config -n shop-prod -o yaml
+
+# 4. Clean up cluster resources and lab directory
+kubectl delete -k overlays/dev --ignore-not-found
+kubectl delete -k overlays/prod --ignore-not-found
+kubectl delete namespace shop-dev shop-prod --ignore-not-found
+cd .. && rm -rf kustomize-lab
+Verification: kubectl get deploy -n shop-dev shows dev-orders-api with 1/1 ready, while kubectl get deploy -n shop-prod shows prod-orders-api with 3/3 ready and prod-orders-config holding APP_ENV: "prod".
+
+
+
+
+
+Kustomize lets you reuse Kubernetes YAML and customize it for different environments—like dev and prod—without copying all the manifests.
+
+kubectl kustomize overlays/prod builds and prints the final YAML. It’s a preview; it doesn’t change the cluster.
+kubectl apply -k overlays/prod builds that YAML and applies the resources to your cluster. The -k flag tells kubectl apply to use Kustomize for that directory.
+
+The directory needs a kustomization.yaml file. It lists the base manifests and any environment-specific changes, such as replica counts, names, labels, or patches. In your lab’s example, dev and prod share the base resources but can have different replicas, ConfigMap values, and name prefixes; see the Kustomize lab instructions.
+
+A quick distinction from Helm: Kustomize customizes plain Kubernetes YAML, while Helm renders a chart using templates and values. Both can generate YAML, and both can apply resources to Kubernetes.

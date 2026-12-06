@@ -1,0 +1,25 @@
+apiVersion: apps/v1 # Deployment API group for Metrics Server
+kind: Deployment # Runs Metrics Server as a Deployment in kube-system
+metadata:
+  name: metrics-server # Standard Metrics Server Deployment name
+  namespace: kube-system # Installed in kube-system namespace
+spec:
+  selector:
+    matchLabels:
+      k8s-app: metrics-server # Matches Metrics Server Pods
+  template:
+    metadata:
+      labels:
+        k8s-app: metrics-server # Pod label used by Service and selector
+    spec:
+      serviceAccountName: metrics-server # RBAC service account required to query Kubelets and register Metrics API
+      containers:
+        - name: metrics-server # Main Metrics Server container
+          image: registry.k8s.io/metrics-server/metrics-server:v0.8.1 # Metrics Server container image
+          args:
+            - --cert-dir=/tmp # Directory for serving TLS certificates
+            - --secure-port=10250 # HTTPS port exposed by Metrics Server
+            - --kubelet-preferred-address-types=InternalIP,ExternalIP,Hostname # Node address resolution order
+            - --kubelet-use-node-status-port # Uses port reported in Node status when available
+            - --metric-resolution=15s # Collects metrics every 15 seconds
+            - --kubelet-insecure-tls # Useful in local dev clusters with self-signed Kubelet certs (avoid in strict prod)

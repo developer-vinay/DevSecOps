@@ -1,0 +1,13 @@
+apiVersion: v1 # Core v1 API group for Pod objects
+kind: Pod # Declares a standalone Pod
+metadata:
+  name: pinned-worker-pod # Name of the manually scheduled Pod
+  labels:
+    app: pinned-check # Label for querying and filtering this Pod
+    workload: diagnostic # Additional label showing multi-label organization
+spec:
+  nodeName: kind-worker2  # Bypasses kube-scheduler and forces placement on this exact node name
+  containers:
+    - name: diag # Container name
+      image: busybox:1.36 # Lightweight image for testing node placement
+      command: ["/bin/sh", "-c", "echo \"Running on node: $(hostname)\"; sleep 3600"] # Keeps Pod alive for inspection

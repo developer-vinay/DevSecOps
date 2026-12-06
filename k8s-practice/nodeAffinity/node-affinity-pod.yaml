@@ -1,0 +1,50 @@
+apiVersion: v1 # Core v1 API group for Pod objects
+kind: Pod # Declares a Pod using Node Affinity rules
+metadata:
+  name: affinity-demo # Pod name
+  labels:
+    app: affinity-demo # Label for querying and filtering
+spec:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution: # Hard placement requirement during scheduling
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: disktype # Node label key to evaluate
+                operator: In # Node label value must be in the list below
+                values:
+                  - ssd # Requires disktype=ssd on the target node
+      preferredDuringSchedulingIgnoredDuringExecution: # Soft preference used to score/rank matching nodes
+        - weight: 80 # Priority weight (1-100); higher weight is preferred when multiple preferences exist
+          preference:
+            matchExpressions:
+              - key: tier # Node label key for soft preference
+                operator: In # Matches nodes where tier is compute
+                values:
+                  - compute # Prefers nodes labeled tier=compute
+  containers:
+    - name: app # Container name
+      image: busybox:1.36 # Lightweight container image for lab verification
+      command: ["/bin/sh", "-c", "echo \"Scheduled on $(hostname)\"; sleep 3600"] # Prints node hostname and stays running
+
+
+# kubectl get nodes
+# kubectl label nodes dev-cluster-worker disktype=ssd tier=compute
+# kubectl get nodes --show-labels
+# kubectl get pods --field-selector=spec.nodeName=kind-worker
+
+
+# Real-World Example: required vs. preferred
+# Suppose you run a Billing API across nodes where node-1 has label disk=nvme and node-2 has label disk=hdd:
+
+# Using requiredDuringSchedulingIgnoredDuringExecution (disk=nvme):
+
+# The scheduler refuses to put the Pod on node-2.
+
+# If node-1 is full or unavailable, the Pod stays Pending rather than running on slower storage.
+
+# Using preferredDuringSchedulingIgnoredDuringExecution (disk=nvme, weight: 80):
+
+# If node-1 is available, the scheduler favors it because of the higher score.
+
+# If node-1 is full, the Pod still starts on node-2 so traffic keeps flowing instead of getting stuck in Pending.

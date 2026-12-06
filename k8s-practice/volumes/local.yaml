@@ -1,0 +1,63 @@
+# local: a disk/folder on a specific node, used through a PV with node awareness
+# Prepare the folder first (kind node is a Docker container):
+#   docker exec kind-control-plane mkdir -p /mnt/disks/ssd1
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-storage
+provisioner: kubernetes.io/no-provisioner   # no automatic creation. PVs are made by hand
+volumeBindingMode: WaitForFirstConsumer     # delay binding until a Pod is scheduled, so the
+                                            # scheduler can pick the node that owns the disk
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: local-pv
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: ["ReadWriteOnce"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-storage   # ties this PV to the class above
+  local:
+    path: /mnt/disks/ssd1           # folder on the node
+  nodeAffinity:                     # REQUIRED for local volumes: which node holds this disk
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: ["kind-control-plane"]   # your node name from: kubectl get nodes
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: local-pvc
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-storage
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: local-demo
+spec:
+  volumes:
+    - name: disk
+      persistentVolumeClaim:
+        claimName: local-pvc
+  containers:
+    - name: app
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "echo hello > /disk/f.txt; sleep 3600"]
+      volumeMounts:
+        - name: disk
+          mountPath: /disk
+
+# TRY: after applying, check the file on the node side:
+#   docker exec kind-control-plane cat /mnt/disks/ssd1/f.txt
+# Difference from hostPath: the scheduler knows which node has the data, so the Pod goes there.

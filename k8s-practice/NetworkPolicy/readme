@@ -1,0 +1,74 @@
+
+
+Real-Time Scenario: Locking Down orders-api and a Database in shop
+By default, Kubernetes has a flat network where any Pod in any namespace can talk to any other Pod. Suppose an attacker compromises a public-facing or unrelated Pod in the cluster: without a NetworkPolicy, that Pod could directly probe or connect to your orders-api or database Pods on internal ports. Using NetworkPolicy, you enforce zero-trust micro-segmentation so only storefront-web / ingress controllers can reach orders-api, and only orders-api can reach the database.
+
+
+1. Core NetworkPolicy Concepts (and How They Interlink)
+Default-Allow Until Selected: A NetworkPolicy only affects Pods matched by spec.podSelector. Once at least one NetworkPolicy selects a Pod for a direction (Ingress or Egress), any traffic not explicitly allowed by a matching policy is denied.
+
+policyTypes (Ingress and Egress):
+
+Ingress: Controls incoming traffic to the selected Pods.
+
+Egress: Controls outgoing traffic from the selected Pods (don't forget DNS on UDP/TCP port 53 to kube-dns / CoreDNS if you restrict egress!).
+
+Selectors (podSelector, namespaceSelector, ipBlock):
+
+podSelector: Matches Pods by labels within the same namespace (or combined with namespaceSelector for cross-namespace Pods).
+
+namespaceSelector: Matches namespaces by labels (remember to label namespaces if targeting them—default or custom namespaces don't always have custom labels unless added).
+
+ipBlock: Matches CIDR blocks (e.g., external CIDRs), often used with except.
+
+Interlink with CNI, Service & Gateway/Ingress: NetworkPolicy is enforced by your CNI plugin (such as Calico, Cilium, or Antrea—if a CNI doesn't enforce NetworkPolicy, manifests apply cleanly but won't block traffic). Also note that policies apply to Pod IPs and ports (containerPort / target port), not the virtual ClusterIP or Service name directly.
+
+
+
+
+No—the ingress: field inside a NetworkPolicy is not the same thing as a Kubernetes Ingress resource or Gateway API. Both use the word "ingress" because both deal with incoming traffic, but they work at completely different layers:
+
+Kubernetes Ingress / Gateway API: Layer 7 (HTTP/HTTPS) routing at the edge of the cluster—mapping hostnames and URL paths ([shop.example.com/orders](https://shop.example.com/orders)) to backend Services.
+
+NetworkPolicy ingress: (and egress:): Layer 3/4 (IP and TCP/UDP port) firewall rules inside the cluster:
+
+ingress (in NetworkPolicy): Incoming traffic into the target Pods (app: orders-api).
+
+egress (in NetworkPolicy): Outgoing traffic from the target Pods—such as orders-api calling an external payment API, talking to a database Pod, or resolving domain names via CoreDNS on UDP/TCP port 53.
+
+(Note: Because kind's default CNI is kindnet rather than Calico, a NetworkPolicy manifest will still apply via the Kubernetes API, but enforcing it on kind requires a NetworkPolicy-capable CNI such as Calico—or a cluster spun up with Calico.)
+
+
+
+
+CALICO
+1. CRDs (CustomResourceDefinitions — e.g., v3_projectcalico_org-v1beta1.yaml)
+Purpose: Teach the Kubernetes API server about new custom resource types that don't exist in vanilla Kubernetes out of the box (such as Calico's Installation, IPPool, and projectcalico.org policy/network resources).
+
+Why it's needed: Without registering the CRDs first, the API server rejects custom manifests with error: resource mapping not found or no matches for kind.
+
+2. Tigera Operator (tigera-operator.yaml)
+Purpose: Deploys the operator controller (along with its ServiceAccount, RBAC, and Deployment) that watches your Calico custom resources and automates lifecycle management—creating, updating, and cleaning up Calico's components.
+
+Why it's needed: Instead of maintaining dozens of raw YAML manifests by hand or doing manual upgrades, you declare your desired setup and let the operator reconcile the cluster to match it.
+
+3. Calico Custom Resources (custom-resources.yaml — e.g., Installation)
+Purpose: Provides your cluster-specific configuration to the Tigera Operator—such as the Pod IP pool CIDR, encapsulation mode (VXLAN, BGP, etc.), and whether optional components like Calico's API server are enabled.
+
+Why it's needed: The operator doesn't guess your network settings; applying the Installation resource triggers it to spin up Calico's actual workloads using those parameters.
+
+4. Calico Runtime Components Created by the Operator (calico-system)
+calico-node (DaemonSet): Runs on every node (controlplane and node01) to configure the CNI plugin, assign Pod IPs, route traffic across nodes, and enforce NetworkPolicy ingress and egress rules at the kernel/data-plane level.
+
+calico-kube-controllers (Deployment): Watches Kubernetes objects (Pods, Namespaces, ServiceAccounts, NetworkPolicies) and keeps Calico's IPAM and policy state aligned with the cluster.
+
+Optional/supporting components (like typha, calico-apiserver, goldmane, whisker): Help scale API/datastore watches on larger clusters, expose Calico APIs, or provide flow/observability features depending on your Installation spec.
+
+How They Fit Together in Order
+CRDs register the schema with Kubernetes.
+
+Tigera Operator starts watching for Calico custom resources.
+
+Custom Resources (Installation) tell the operator what to configure.
+
+Calico Pods (calico-node, calico-kube-controllers, etc.) actually run the CNI networking and enforce your NetworkPolicy rules.

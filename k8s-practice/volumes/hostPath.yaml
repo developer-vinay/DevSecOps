@@ -1,0 +1,28 @@
+# hostPath: mounts a file/folder from the NODE into the Pod
+# On kind, "the node" is the Docker container (e.g. kind-control-plane), not your Mac.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hostpath-demo
+spec:
+  volumes:
+    - name: host-var-log            # label for this volume
+      hostPath:
+        path: /var/log              # folder on the node
+        type: Directory             # check before mounting: must already exist as a directory.
+                                    # Other values: DirectoryOrCreate, File, FileOrCreate,
+                                    # Socket, CharDevice, BlockDevice. Empty = no check
+  containers:
+    - name: reader
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "ls /host-logs; sleep 3600"]
+      volumeMounts:
+        - name: host-var-log        # refers to the volume above
+          mountPath: /host-logs     # node's /var/log appears here
+          readOnly: true            # container cannot modify node files. Always do this if you only read
+
+# TRY:
+#   kubectl apply -f 02-hostpath.yaml
+#   kubectl logs hostpath-demo
+#   docker exec kind-control-plane ls /var/log   # same files, seen from the node side
+# WARNING: hostPath can expose the node. Use it only for system agents (log collectors, monitoring).

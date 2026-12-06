@@ -1,0 +1,90 @@
+# Creates a Namespace where Pods must strictly obey least-privilege security rules
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: secure-app
+  labels:
+    # Blocks (rejects) any Pod in secure-app that violates the "restricted" standard
+    pod-security.kubernetes.io/enforce: restricted
+    # Prints a warning message to the user/CLI when a Pod violates "restricted"
+    pod-security.kubernetes.io/warn: restricted
+    # Records an audit log annotation in the API server audit log on violations
+    pod-security.kubernetes.io/audit: restricted
+---
+# Creates a second Namespace with a looser ("baseline") enforcement rule
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: standard-app
+  labels:
+    # Blocks major privilege escapes/host access ("baseline"), while allowing common app patterns
+    pod-security.kubernetes.io/enforce: baseline
+    # Still warns and audits against the stricter "restricted" standard so teams can see gaps
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+# A Pod configured to satisfy the "restricted" Pod Security Standard
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hardened-web
+  namespace: secure-app
+spec:
+  # Pod-level securityContext applies defaults across containers in this Pod
+  securityContext:
+    # Requires all containers in the Pod to run as a non-root user (UID != 0)
+    runAsNonRoot: true
+    # Enables the container runtime's default seccomp syscall filter to reduce kernel attack surface
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: web
+      # Unprivileged Nginx image designed to bind to port 8080 without root privileges
+      image: nginxinc/nginx-unprivileged:1.27-alpine
+      ports:
+        # Container port 8080 (non-privileged port; ports < 1024 often require extra capabilities)
+        - containerPort: 8080
+      # Container-level securityContext fine-tunes privileges for the "web" container
+      securityContext:
+        # Explicitly sets user ID 101 (non-root) for this container
+        runAsUser: 101
+        # Prevents a child process from gaining more privileges than its parent (required by "restricted")
+        allowPrivilegeEscalation: false
+        capabilities:
+          # Drops all extra Linux kernel capabilities so the container only has minimal permissions
+          drop:
+            - ALL
+---
+# A Pod intentionally written in an insecure way to demonstrate admission blocking
+apiVersion: v1
+kind: Pod
+metadata:
+  name: permissive-pod
+  namespace: secure-app
+spec:
+  containers:
+    - name: shell
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      securityContext:
+        # Grants full host-like privileges to the container; rejected in "restricted" (and "baseline")
+        privileged: true
+
+
+# securityContext Appears Both at Pod Level and Container Level
+# Pod-level spec.securityContext: Applies Pod-wide settings shared across all containers in the Pod and any volume ownership adjustments—such as runAsNonRoot, fsGroup (volume group ownership), and seccompProfile.
+
+# Container-level spec.containers[].securityContext: Applies settings specific to an individual container—such as allowPrivilegeEscalation, capabilities (add / drop), readOnlyRootFilesystem, and runAsUser—because each container in a multi-container Pod can have different privilege needs.
+
+
+# Commands to Apply, Inspect Rejections & Clean Up1.Apply the lab manifest and observe admission enforcement:
+# 1 min.Run kubectl apply -f pod-security-lab.yaml. Because secure-app enforces restricted, hardened-web is accepted while permissive-pod (privileged: true) is rejected by Pod Security Admission.Verification:
+#  kubectl apply reports permissive-pod forbidden by Pod Security (violates PodSecurity "restricted:latest"), while hardened-web is created.
+#  2.Verify running Pods and namespace security labels:1 min.Check the namespace labels and running Pod status in secure-app.Verification: kubectl get ns secure-app standard-app --show-labels displays the pod-security.kubernetes.io/* labels, and kubectl get pods -n secure-app shows hardened-web running (1/1).
+#  3.Clean up the lab resources and folder:1 min.Delete the test namespaces and remove the local pod-security-lab directory.Verification: kubectl get ns secure-app standard-app confirms both namespaces are removed.Bashkubectl apply -f pod-security-lab.yaml || true
+
+# kubectl get ns secure-app standard-app --show-labels
+# kubectl get pods -n secure-app -o wide
+
+# kubectl delete ns secure-app standard-app --ignore-not-found
+# cd .. && rm -rf pod-security-lab

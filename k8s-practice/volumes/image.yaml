@@ -1,0 +1,25 @@
+# image volume: mounts the contents of an OCI image as a READ-ONLY volume
+# Needs a recent Kubernetes. It was alpha in 1.31 and needs the ImageVolume feature gate on
+# clusters where it is not on by default. Check: kubectl version
+apiVersion: v1
+kind: Pod
+metadata:
+  name: image-volume-demo
+spec:
+  volumes:
+    - name: model-data
+      image:                        # volume source type
+        reference: quay.io/crio/artifact:v2    # image whose files will be mounted (any OCI image or artifact)
+        pullPolicy: IfNotPresent    # same meaning as for container images: Always / IfNotPresent / Never
+  containers:
+    - name: app
+      image: busybox:1.36           # your app image stays separate from the data image
+      command: ["/bin/sh", "-c", "ls -R /data; sleep 3600"]
+      volumeMounts:
+        - name: model-data
+          mountPath: /data          # image's files appear here. Writing is not allowed (read-only)
+
+# TRY:
+#   kubectl apply -f 09-image.yaml
+#   kubectl logs image-volume-demo
+# If the Pod is rejected or errors on "image", the feature is not enabled in your cluster version.

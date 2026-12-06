@@ -1,0 +1,30 @@
+apiVersion: v1 # Core v1 API group for Pod objects
+kind: Pod # Declares a single Pod containing multiple tightly coupled containers
+metadata:
+  name: orders-web # Name of the Pod
+  labels:
+    app: orders-web # Label used for filtering and Service selection
+spec:
+  volumes:
+    - name: shared-logs # Logical volume name referenced by containers in this Pod
+      emptyDir: {} # Temporary directory created when Pod lands on a Node; shared across all containers in the Pod
+  initContainers:
+    - name: init-check # Runs first and must exit 0 before main containers start
+      image: busybox:1.36 # Lightweight utility image for shell/network checks
+      command: ["/bin/sh", "-c", "echo 'Init: preparing log dir...'; mkdir -p /var/log/orders && echo 'Init complete' > /var/log/orders/init.log"] # Runs setup command and exits
+      volumeMounts:
+        - name: shared-logs # Mounts the shared-logs emptyDir volume
+          mountPath: /var/log/orders # Path inside init-check where shared-logs is mounted
+  containers:
+    - name: web-app # Main application container (starts only after initContainers succeed)
+      image: busybox:1.36 # Simulated app container writing continuous log lines to the shared volume
+      command: ["/bin/sh", "-c", "while true; do echo \"$(date) - GET /orders 200\" >> /var/log/orders/access.log; sleep 5; done"] # Appends log entries every 5 seconds
+      volumeMounts:
+        - name: shared-logs # Shares the same emptyDir volume with init-check and log-sidecar
+          mountPath: /var/log/orders # Same mount path so both containers read/write the same files
+    - name: log-sidecar # Sidecar container running alongside web-app for the Pod's lifetime
+      image: busybox:1.36 # Lightweight container tailing the shared log file
+      command: ["/bin/sh", "-c", "tail -F /var/log/orders/access.log"] # Streams new log lines continuously to stdout
+      volumeMounts:
+        - name: shared-logs # Accesses the exact same shared-logs directory written by web-app
+          mountPath: /var/log/orders # Mount path inside the sidecar container

@@ -1,0 +1,43 @@
+
+# 2. Pod Anti-Affinity: "Don't Put My Pods on the Same Node as Other Matching Pods"
+# What it checks: Other Pods' labels and where they are currently running (topologyKey: kubernetes.io/hostname means "same node").
+
+# Real-world example:
+# Imagine you run 2 replicas of a Payment API Pod (app: payment-api) across node-1 and node-2.
+
+# If both payment-api Pods land on node-1 and node-1 crashes, both Pods go down and payments stop.
+
+# With Pod Anti-Affinity, you tell Kubernetes: "If a Pod with label app=payment-api is already on a node, prefer not to put another Pod with app=payment-api on that same node."
+
+# Pod 1 lands on node-1. When Kubernetes schedules Pod 2, it sees Pod 1 (app=payment-api) is already on node-1, so it places Pod 2 on node-2.
+
+
+
+
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: payment-api
+  template:
+    metadata:
+      labels:
+        app: payment-api # Pods have this label
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution: # Soft rule: spread across nodes if possible
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname # Checks node by node
+                labelSelector:
+                  matchLabels:
+                    app: payment-api # Avoids nodes that already have a Pod with app=payment-api
+      containers:
+        - name: api
+          image: nginx:1.24

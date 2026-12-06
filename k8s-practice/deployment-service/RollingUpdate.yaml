@@ -1,0 +1,60 @@
+apiVersion: apps/v1 # Uses the stable apps/v1 API group for Deployment controllers
+kind: Deployment # Declares a Deployment that manages ReplicaSets and rolling updates
+metadata:
+  name: checkout-deploy # Unique name of the Deployment used in kubectl commands
+  labels:
+    app: checkout # Labels applied to the Deployment object itself for filtering/organization
+spec:
+  replicas: 3 # Desired number of running Pod copies maintained by the ReplicaSet
+  revisionHistoryLimit: 5 # Keeps up to 5 past ReplicaSet revisions for rollback history
+  strategy:
+    type: RollingUpdate # Gradually replaces old Pods with new Pods instead of killing all at once
+    rollingUpdate:
+      maxSurge: 1 # Allows at most 1 extra Pod above replicas (up to 4) during rollout
+      maxUnavailable: 0 # Allows 0 Pods to be unavailable at once so capacity never drops below 3
+  selector:
+    matchLabels:
+      app: checkout # Matches Pods carrying app=checkout; must match template.metadata.labels
+  template:
+    metadata:
+      labels:
+        app: checkout # Pod label that links each spawned Pod to the ReplicaSet and selector
+    spec:
+      containers:
+        - name: checkout-container # Container name inside the Pod (referenced in set image commands)
+          image: nginx:1.24 # Initial container image version running in production
+          ports:
+            - containerPort: 80 # Documents that the container process listens on port 80
+          readinessProbe:
+            httpGet:
+              path: / # Checks if the app is ready to accept traffic before marking Pod Ready
+              port: 80
+            initialDelaySeconds: 2 # Waits 2 seconds after container start before first readiness check
+            periodSeconds: 5 # Repeats the readiness check every 5 seconds
+
+
+
+# NOTES:
+# 1. Set Change Cause During an Imperative Rollout (kubectl annotate)
+
+#    - When performing an imperative rollout (e.g., kubectl set image), you can annotate the Deployment with a change cause to document the reason for the update. This is useful for tracking changes and understanding the context of each rollout.
+#    - Example command:
+#      ```
+#      kubectl set image deployment/checkout-deploy checkout-container=nginx:1.25 --record
+#      ```
+#    - The `--record` flag automatically adds an annotation to the Deployment with the command that triggered the change, allowing you to see the history of changes when you describe the Deployment.
+# 2. Set Change Cause Declaratively in Deployment YAML`
+  
+#    - You can also set the change cause directly in the Deployment YAML file by adding an annotation under `metadata.annotations`. This is useful for documenting the reason for changes when applying updates declaratively.
+#    - Example snippet to include in your Deployment YAML:
+#      ```yaml
+#      metadata:
+#        name: checkout-deploy
+#        labels:
+#          app: checkout
+#        annotations:
+#          kubernetes.io/change-cause: "Updated nginx image to 1.25 for performance improvements"
+#      ```
+#    - This annotation will be recorded in the Deployment's history and can be viewed using `kubectl rollout history deployment/checkout-deploy`.
+
+# kubectl rollout undo deploy/checkout-deploy --to-revision=<N> much safer.

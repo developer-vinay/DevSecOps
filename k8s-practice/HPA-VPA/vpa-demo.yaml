@@ -1,0 +1,114 @@
+# Defines a VerticalPodAutoscaler resource (requires VPA CRD/components installed in the cluster)
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: web-scaler-vpa
+  namespace: autoscaling-lab
+spec:
+  # Target workload whose container requests VPA analyzes and adjusts
+  targetRef:
+    apiVersion: "apps/v1"
+    kind: Deployment
+    name: web-scaler
+  updatePolicy:
+    # "Off" gives recommendations without restarting Pods; use "Initial" or "Auto" when ready
+    updateMode: "Off"
+  resourcePolicy:
+    containerPolicies:
+      # Applies min/max bounds only to the "nginx" container
+      - containerName: "nginx"
+        # Lowest CPU and memory requests VPA can recommend/assign
+        minAllowed:
+          cpu: "50m"
+          memory: "64Mi"
+        # Highest CPU and memory requests VPA can recommend/assign
+        maxAllowed:
+          cpu: "500m"
+          memory: "512Mi"
+        # Limits VPA recommendations to CPU and memory only
+        controlledResources: ["cpu", "memory"]
+
+
+# Check Your Cluster & Install VPA (or Test Without It)1.Confirm VPA CRDs and pods are missing:
+#1 min.Check for VPA CRDs and any running VPA pods in your cluster.Verification: kubectl get crd | grep -i verticalpodautoscaler returns empty, confirming the CRD is not yet registered.2.Install Vertical Pod Autoscaler (VPA) from upstream Kubernetes:
+#2 min.Clone or download the official kubernetes/autoscaler vertical-pod-autoscaler release/setup script and run its installer (which creates the VerticalPodAutoscaler, VerticalPodAutoscalerCheckpoint, and rule CRDs plus the VPA components).Verification: kubectl get crd | grep verticalpodautoscaler lists the VPA CRDs, and kubectl get pods -n kube-system | grep -i vpa (or VPA's namespace) shows VPA pods running.
+#3.Re-apply vpa-demo.yaml and inspect recommendations:1 min.Once the CRDs are installed, apply vpa-demo.yaml and inspect the VPA object.Verification: kubectl apply -f vpa-demo.yaml succeeds, and kubectl describe vpa web-scaler-vpa -n autoscaling-lab shows VPA status/recommendations once metrics are gathered.Bash# 1. Verify VPA CRD is currently absent
+# kubectl get crd | grep -i verticalpodautoscaler || echo "VPA CRD not installed yet"
+
+# # 2. Install VPA using the official kubernetes/autoscaler repository (vpa-up.sh)
+# git clone --depth 1 --filter=blob:none --sparse https://github.com/kubernetes/autoscaler.git /tmp/k8s-autoscaler
+# cd /tmp/k8s-autoscaler
+# git sparse-checkout set vertical-pod-autoscaler
+# cd vertical-pod-autoscaler/hack
+# ./vpa-up.sh
+
+#if any issue means
+# 1. Deploy VPA CRDs, RBAC, and controllers directly from vertical-pod-autoscaler/deploy
+# cd /Users/vinay/k8s-practice/HPA-VPA/autoscaler-src/vertical-pod-autoscaler/hack
+
+# kubectl apply -f ../deploy/vpa-v1-crd-gen.yaml
+# kubectl apply -f ../deploy/vpa-rbac.yaml
+# kubectl apply -f ../deploy/recommender-deployment.yaml
+# kubectl apply -f ../deploy/updater-deployment.yaml
+# kubectl apply -f ../deploy/admission-controller-deployment.yaml
+
+
+#if any certificate issue means
+# 1. Locate and run gencerts.sh from your autoscaler-src directory
+# cd /Users/vinay/k8s-practice/HPA-VPA/autoscaler-src/vertical-pod-autoscaler
+# find . -name "gencerts.sh"
+# ./pkg/admission-controller/gencerts.sh
+
+# # Verify the vpa-tls-certs Secret is now present in kube-system
+# kubectl get secret vpa-tls-certs -n kube-system
+
+
+# # 3. Verify VPA CRDs and pods are up
+# kubectl get crd | grep verticalpodautoscaler
+# kubectl get pods -A | grep -i vpa
+# (Note: If you don't want to install VPA right now, you can keep working with app-deployment.yaml and hpa-demo.yaml—just make sure metrics-server is running so HPA can read CPU utilization.)3. Clean Up VPA Later (If Installed for the Lab)Bash# Remove your lab VPA resource and namespace
+# kubectl delete -f vpa-demo.yaml --ignore-not-found
+# kubectl delete ns autoscaling-lab --ignore-not-found
+
+# # Tear down VPA components if installed via vpa-up.sh
+# cd /tmp/k8s-autoscaler/vertical-pod-autoscaler/hack && ./vpa-down.sh || true
+# rm -rf /tmp/k8s-autoscaler
+# Verification: After ./vpa-down.sh, kubectl get crd | grep verticalpodautoscaler returns empty again.
+
+
+
+
+# How Extra Load Actually Enters the VPA Picture
+# When extra load hits your workload (like web-scaler), here is what actually happens step by step:
+
+# In the immediate moment (seconds), your existing requests and limits govern behavior:
+
+# If CPU spikes above requests.cpu up to limits.cpu, the container can run up to its limit (or get throttled if it hits limits.cpu).
+
+# If memory climbs past limits.memory, the Linux OOM killer terminates the container (OOMKilled), and Kubernetes restarts it.
+
+# If sudden traffic spikes are the main problem, HPA (or adding replicas) handles horizontal load distribution much faster than VPA.
+
+# Over time (periodic loops), vpa-recommender notices the higher usage:
+
+# VPA pulls metrics (via metrics.k8s.io / resource metrics and checkpoints) and updates its statistical usage profile—factoring in peaks, variance, and OOM events—while respecting minAllowed and maxAllowed.
+
+# It writes updated target, lowerBound, and upperBound recommendations into .status.recommendation on the VerticalPodAutoscaler object.
+
+# When (and whether) those numbers reach Pods depends on updateMode:
+
+# Off: Only calculates and records recommendations in .status.recommendation; live Pods are untouched.
+
+# Initial: Applies recommendations only when new Pods are created—existing running Pods stay as-is.
+
+# Recreate / InPlaceOrRecreate: When a Pod's current requests drift significantly outside VPA's acceptable bounds, vpa-updater triggers an update (via Pod eviction/recreation, or in-place resize where supported, with vpa-admission-controller mutating new/recreated Pods).
+
+# When you inspect a VPA resource (kubectl describe vpa or -o yaml), it gives you four key sizing signals per container:
+
+# Uncapped Target: The raw recommendation calculated from usage history before applying your minAllowed / maxAllowed guardrails.
+
+# Target: The recommended baseline request (minAllowed <= Target <= maxAllowed) for normal/typical sizing.
+
+# Lower Bound: The lower edge of acceptable sizing below which VPA considers a Pod under-provisioned.
+
+# Upper Bound: The upper edge of acceptable sizing (<= maxAllowed) representing higher headroom before a Pod is treated as needing an update.

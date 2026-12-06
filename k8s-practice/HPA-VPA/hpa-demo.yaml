@@ -1,0 +1,40 @@
+# Uses autoscaling/v2 to scale replicas based on CPU utilization and tune scale speed
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web-scaler-hpa
+  namespace: autoscaling-lab
+spec:
+  # Points to the Deployment (or ReplicaSet/StatefulSet) whose replica count HPA controls
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: web-scaler
+  # Minimum Pods HPA will keep running even when traffic is low
+  minReplicas: 2
+  # Maximum Pods HPA is allowed to scale up to during high load
+  maxReplicas: 6
+  metrics:
+    # Scales based on average CPU utilization across matching Pods
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          # Target average CPU usage set to 60% of container CPU requests
+          type: Utilization
+          averageUtilization: 25
+  behavior:
+    # Controls how fast HPA scales up when load spikes
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+    # Controls how fast HPA scales down so it avoids flapping on brief dips
+    scaleDown:
+      stabilizationWindowSeconds: 120
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
