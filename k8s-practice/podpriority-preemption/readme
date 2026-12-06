@@ -1,4 +1,4 @@
-Real-Time Use Cases: Why Priority & Preemption Matter in Production
+## Real-Time Use Cases: Why Priority & Preemption Matter in Production
 
 Incident & Outage Response (critical > default > batch/best-effort): When an alert fires or traffic spikes, incident response tools, core APIs (orders-api), or payment services need guaranteed scheduling even if batch jobs or dev workloads are consuming node capacity.
 
@@ -6,7 +6,7 @@ Batch Jobs vs. Online Microservices: Nightly report generators, log-indexing job
 
 Node Capacity Crunch During Rollouts: During a rolling Deployment update or node pressure event, high-priority Pods can preempt lower-priority Pods on a node so critical workloads stay running rather than sitting Pending.
 
-1. Core Concepts & How They Interlink
+## 1. Core Concepts & How They Interlink
 
 PriorityClass (Cluster-scoped): A non-namespaced object that assigns an integer value (higher integer = higher priority). Negative values are allowed for low-priority/preemptible workloads; positive values are typically reserved for critical workloads.
 

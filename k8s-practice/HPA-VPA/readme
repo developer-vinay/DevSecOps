@@ -4,14 +4,14 @@ HPA (Horizontal): Changes the number of Pod replicas (for example, scaling from 
 
 VPA (Vertical): Changes the CPU and memory requests/limits assigned to containers inside a Pod based on historical and live resource usage so Pods are neither starved (OOMKilled / CPU-throttled) nor over-provisioned.
 
-1. Real-Time Production Use Cases
+## 1. Real-Time Production Use Cases
 Traffic Spikes on Stateless APIs & Web Frontends (HPA): During flash sales, marketing launches, or peak hours, stateless microservices (orders-api, frontend) scale out horizontally to handle more concurrent requests and scale back in during quiet hours to save node capacity.
 
 Right-Sizing Memory/CPU & Preventing OOMKilled (VPA): Teams often guess initial CPU/memory requests and limits. VPA observes actual usage over time, recommends or applies right-sized requests, and reduces wasted node capacity or memory-exhaustion restarts.
 
 Avoid Scaling the Same Metric With Both HPA and VPA Together: Using both HPA and VPA on the same metric (such as both scaling on CPU) can cause conflicting feedback loops. In production, if used together, teams typically separate them (for example, HPA scaling replicas on custom request/queue metrics while VPA tunes memory requests in Off or Initial mode), or pick the scaler that fits the workload.
 
-2. Core Concepts & How They Interlink
+## 2. Core Concepts & How They Interlink
 HPA (autoscaling/v2): Queries metrics-server (for CPU/memory) or custom/external metrics adapters, compares current utilization against your target (e.g., 70% average CPU utilization), and updates scaleTargetRef (such as a Deployment). Requires resource requests on containers to calculate utilization percentages.
 
 VPA (autoscaling.k8s.io/v1): Uses recommender, updater, and admission components (installed separately from core Kubernetes) to inspect Pod resource history and set container CPU/memory requests. Its updateMode controls whether it only recommends (Off), sets values on new Pod creation (Initial), or recreates Pods to apply updated requests (Auto / Recreate).
@@ -20,12 +20,12 @@ Interlink with Requests/Limits, PodDisruptionBudgets & Cluster Autoscaler: HPA a
 
 
 
-How Teams Safely Test VPA First
+## How Teams Safely Test VPA First
 
 In production, platform teams almost always deploy VPA with updateMode: "Off" first so it observes real traffic and generates recommendations (target, lowerBound, upperBound, uncappedTarget) without restarting live Pods unexpectedly. Once engineers compare VPA's recommendations against actual CPU/memory metrics and OOMKilled/throttling history, they update container requests in Git (or switch updateMode to "Initial" or "Auto" where appropriate).
 
 
-Apply Workload, HPA & VPA and Inspect Recommendations
+## Apply Workload, HPA & VPA and Inspect Recommendations
 Return to your autoscaling-lab folder and apply the manifests (make sure vpa-demo.yaml is saved in autoscaling-lab/):
 
 Bash
@@ -41,7 +41,7 @@ kubectl get deploy,hpa,vpa -n autoscaling-lab
 kubectl describe vpa web-scaler-vpa -n autoscaling-lab
 Verification: kubectl get vpa web-scaler-vpa -n autoscaling-lab shows web-scaler-vpa, and kubectl describe vpa web-scaler-vpa -n autoscaling-lab displays Recommendation fields (lowerBound, target, uncappedTarget, upperBound) once metrics are collected.
 
-Step 3: Trigger HPA Load & Observe Replica Scaling
+### Step 3: Trigger HPA Load & Observe Replica Scaling
 While web-scaler runs, generate HTTP traffic against its Service (ClusterIP) from a temporary busybox Pod so CPU rises above the 60% target in hpa-demo.yaml:
 
 Bash
@@ -59,7 +59,7 @@ Verification: kubectl get hpa,pods -n autoscaling-lab -w shows TARGETS (cpu %) r
 
 
 
--------------VPA----------
+## VPA: Detailed Architecture and Lab Notes
 Stepping back and looking at **Vertical Pod Autoscaler (`VPA`)** from the ground up is a great move—once the pieces connect, the errors you ran into earlier make complete sense.
 
 ---
@@ -133,7 +133,7 @@ kubectl logs -n kube-system -l app=vpa-recommender --tail=20
 ```
 
 
--------VPA SIMPLIFY--------
+## VPA: A Simplified Explanation
 Let's zoom in right at the exact point where you stopped: **you already have a Pod with `requests` and `limits**`.
 
 Think of **`requests`** as the seat a Pod reserves on a node, and **`limits`** as the ceiling it cannot cross without throttling or getting killed. **VPA** simply watches how much of that seat/ceiling the Pod actually uses and decides what the `requests` (and sometimes `limits`) *should* be.

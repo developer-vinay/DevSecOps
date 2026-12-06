@@ -1,7 +1,7 @@
 
 No, kubectl top is not the source that HPA and VPA read from—rather, kubectl top, HPA, and VPA are all consumers of metrics, and Metrics Server is the core provider for standard CPU/memory usage.
 
-1. Where Metrics Server Gets Its Data
+## 1. Where Metrics Server Gets Its Data
 Metrics Server does not invent numbers or talk to Prometheus/Grafana on its own. Here is the chain:
 
 Container Runtime (containerd / CRI-O) + cAdvisor: On every node (controlplane, node01, or kind nodes), the container runtime runs the containers and tracks actual CPU/memory usage (alongside node/cgroup stats via cAdvisor).
@@ -19,7 +19,7 @@ containerd / CRI-O + cAdvisor  ──▶  kubelet (/stats/summary)  ──▶  m
 
 Metrics Server is a lightweight, cluster-wide aggregator of in-memory resource usage metrics (primarily CPU and memory for nodes and Pods) exposed through the Kubernetes metrics.k8s.io API. It is not a long-term monitoring database or historical alerting platform—it exists primarily to feed real-time CPU/memory metrics to kubectl top, Horizontal Pod Autoscaler (HPA), and Vertical Pod Autoscaler (VPA).
 
-1. Real-Time Production Use Cases
+## 1. Real-Time Production Use Cases
 Autoscaling APIs & Workers (HPA / VPA): HPA reads CPU/memory utilization from Metrics Server to scale Pod replicas up or down during traffic bursts, while VPA uses usage data to size container resource requests.
 
 Fast Live Triage (kubectl top): On-call engineers run kubectl top nodes and kubectl top pods during incidents to spot noisy neighbors, memory growth, or CPU saturation immediately.
@@ -28,7 +28,7 @@ Lightweight Cluster Footprint: Metrics Server keeps only recent in-memory sample
 
 
 
-Recap of Our Metrics Server Journey So Far
+## Recap of Our Metrics Server Journey So Far
 
 First Setup (GitHub components.yaml + --kubelet-insecure-tls): We installed the official metrics-server manifest and added --kubelet-insecure-tls. That skips verifying the kubelet's TLS certificate so metrics-server can scrape kubelets immediately—great for quick labs, not recommended in production.
 
@@ -53,7 +53,7 @@ When we talked about serverTLSBootstrap earlier, it came up right around why met
 
 For your local kind lab right now, yes—go with --kubelet-insecure-tls (non-verified kubelet TLS) so you don't get stuck fighting kind's container-level kubelet certificates when your real goal is testing HPA/VPA and moving toward Multi-Master architecture. Just treat it strictly as a local kind lab shortcut, never as a production habit.
 
-Why --kubelet-insecure-tls Makes Sense Here (and Where Real TLS Fits)
+## Why --kubelet-insecure-tls Makes Sense Here (and Where Real TLS Fits)
 On kind: Because kind nodes run as Docker containers with dynamically assigned container IPs (172.18.0.x), their default kubelet serving certs often lack IP SANs unless you explicitly reconfigure kubelet TLS bootstrapping inside each container. Using --kubelet-insecure-tls lets metrics-server immediately scrape /metrics/resource on port 10250 and populate metrics.k8s.io so kubectl top, HPA, and VPA work smoothly.
 
 In Real-World Production Clusters: Teams keep TLS verification enabled (insecureTLS: false) and use CA-signed kubelet serving certificates with proper IP/DNS SANs—typically via serverTLSBootstrap: true + CSR approval—so metrics-server cryptographically verifies every node endpoint.
@@ -64,13 +64,21 @@ In Real-World Production Clusters: Teams keep TLS verification enabled (insecure
 
 
 
-How to Install Metrics Server on a kubeadm ClusterOn a kubeadm cluster, self-signed or lab kubelet serving certificates often require --kubelet-insecure-tls (and --kubelet-preferred-address-types=InternalIP,ExternalIP,Hostname if node DNS names aren't resolvable from Pods) so metrics-server can scrape kubelets cleanly.
+## How to Install Metrics Server on a kubeadm Cluster
 
-1.Install Metrics Server via official components manifest:1 min.Apply the official metrics-server components.yaml manifest into kube-system (or install via the official Helm chart if you prefer Helm values).Verification: kubectl get deployment metrics-server -n kube-system exists and creates a metrics-server Pod.
+On a kubeadm cluster, self-signed or lab kubelet serving certificates often require --kubelet-insecure-tls (and --kubelet-preferred-address-types=InternalIP,ExternalIP,Hostname if node DNS names aren't resolvable from Pods) so metrics-server can scrape kubelets cleanly.
 
-2.Add kubelet TLS/address flags for kubeadm nodes:1 min.Patch the metrics-server deployment with --kubelet-insecure-tls (and --kubelet-preferred-address-types=InternalIP) if kubelet TLS certificates are not signed by a CA trusted by metrics-server.Verification: kubectl get pods -n kube-system -l k8s-app=metrics-server shows the Pod Running and 1/1 Ready without TLS handshake errors in kubectl logs -n kube-system -l k8s-app=metrics-server.
+### 1. Install Metrics Server via official components manifest
 
-3.Verify metrics.k8s.io API and kubectl top:1 min.Test kubectl top nodes and kubectl top pods -A to confirm end-to-end metrics collection from kubelets through metrics-server.Verification: kubectl top nodes prints CPU and memory usage for your control plane and worker node rather than failing with a metrics API error.
+Apply the official metrics-server components.yaml manifest into kube-system (or install via the official Helm chart if you prefer Helm values). Verification: kubectl get deployment metrics-server -n kube-system exists and creates a metrics-server Pod.
+
+### 2. Add kubelet TLS/address flags for kubeadm nodes
+
+Patch the metrics-server deployment with --kubelet-insecure-tls (and --kubelet-preferred-address-types=InternalIP) if kubelet TLS certificates are not signed by a CA trusted by metrics-server. Verification: kubectl get pods -n kube-system -l k8s-app=metrics-server shows the Pod Running and 1/1 Ready without TLS handshake errors in kubectl logs -n kube-system -l k8s-app=metrics-server.
+
+### 3. Verify metrics.k8s.io API and kubectl top
+
+Test kubectl top nodes and kubectl top pods -A to confirm end-to-end metrics collection from kubelets through metrics-server. Verification: kubectl top nodes prints CPU and memory usage for your control plane and worker node rather than failing with a metrics API error.
 
 # 1. Install Metrics Server
 kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml

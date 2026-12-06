@@ -1,4 +1,4 @@
-Where You Use openssl and X.509 in the RBAC User Flow
+## Where You Use openssl and X.509 in the RBAC User Flow
 Generating the User's Key & .csr (openssl):
 
 You generate a private key (user.key) and create a .csr (user.csr) using openssl where CN (Common Name) becomes the Kubernetes username and O (Organization) maps to RBAC groups.
@@ -16,7 +16,7 @@ Neither Role nor RoleBinding uses openssl or .csr files—they are standard Kube
 The Role defines allowed actions/resources in a namespace, and the RoleBinding links that Role to the User (matching the CN from the X.509 client certificate). When the user authenticates with user.crt and user.key via kubectl, kube-apiserver verifies the X.509 signature against the cluster CA, extracts the username/groups, and checks RBAC.
 
 
-2. Where Else openssl and X.509 Are Used Beyond RBAC
+## 2. Where Else openssl and X.509 Are Used Beyond RBAC
 Even outside RBAC user certificates, the same X.509 + openssl mechanics show up in other Kubernetes areas:
 
 Ingress / TLS Secrets (kubernetes.io/tls): Generating a server key and X.509 certificate (often with Subject Alternative Names / SANs like DNS:shop.example.com) and storing tls.crt + tls.key in a TLS Secret—or automating that issuance via an operator like cert-manager.

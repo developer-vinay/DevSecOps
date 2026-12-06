@@ -4,7 +4,7 @@ cmd+shift+v for formatting
 Argo CD is a declarative GitOps continuous delivery (CD) tool for Kubernetes (and a graduated CNCF project). Instead of a CI pipeline pushing kubectl apply commands into your cluster with broad cluster credentials, Argo CD runs inside Kubernetes, watches Git as the single source of truth, compares the desired state in Git against the live state in the cluster, and reconciles differences automatically.
 With Argo CD running on your cluster, you can manage application lifecycles, enforce Git as the single source of truth, orchestrate multi-cluster rollouts, integrate security/secrets tooling, and run audit-friendly releases across environments. In real-world companies, Argo CD sits at the center of the continuous delivery (CD) layer after CI builds and pushes container images.
 
-1. Core Architecture & How It Works
+## 1. Core Architecture & How It Works
 When you make a change in Git—such as bumping an image tag, scaling replicas, or modifying a ConfigMap—Argo CD detects the change (via webhooks or polling), renders the manifests, and applies them to the target cluster.
 
 Application Controller: The reconciliation engine that continuously compares live Kubernetes state with desired Git state, reports Synced / OutOfSync and Healthy / Degraded statuses, and triggers syncs or self-healing.
@@ -15,7 +15,7 @@ API Server: Powers the Web UI, argocd CLI, and API integrations; handles authent
 
 Redis & Dex (Optional): Redis caches Git/manifest data for performance, while Dex helps integrate external SSO/OIDC identity providers.
 
-Deployment Topologies
+## Deployment Topologies
 Single Instance: One central Argo CD instance managing multiple clusters—great for unified visibility and ApplicationSet cluster generators.
 
 Per-Cluster / Hybrid / Agent-Based: Dedicated instances per cluster or group (or agent-based setups for large fleets) when you want stricter blast-radius isolation or don't want an external control plane reaching into every cluster.
@@ -35,7 +35,7 @@ Per-Cluster / Hybrid / Agent-Based: Dedicated instances per cluster or group (or
 
 
 
-3. Real-Time Use Cases
+## 3. Real-Time Use Cases
 Pull-Based CI/CD Separation (Zero Push Secrets in CI):
 Your CI pipeline (GitHub Actions, GitLab CI, Jenkins) runs tests, builds and hardens the container image, pushes it to a registry, and updates the image tag in a Git manifests repo. Argo CD pulls that change into Kubernetes—so CI never needs direct Kubernetes API admin credentials.
 
@@ -52,7 +52,7 @@ Multi-Team Platform Governance:
 Each product team gets an AppProject restricting which Git repos they can pull from, which namespaces/clusters they can target, and which cluster-scoped or risky resources they can manage.
 
 
-5. Common Pitfalls to Avoid
+## 5. Common Pitfalls to Avoid
 Storing Plaintext Secrets in Git: Even in private repos, avoid raw Kubernetes Secret manifests in Git; pair Argo CD with tools like External Secrets Operator, Sealed Secrets, or SOPS.
 
 Enabling prune: true Blindly on Stateful Apps: Renaming or removing a StatefulSet in Git with pruning enabled can tear down pods and associated storage—keep pruning scoped carefully.
@@ -64,7 +64,7 @@ Ignoring Controller-Mutated Fields (OutOfSync): If an admission webhook or contr
 
 
 
-1. What You Can Do With Argo CD
+## 1. What You Can Do With Argo CD
 Here are the main capabilities you can use right away in your lab and scale up later:
 
 Deploy & Sync Apps from Git: Track a branch, tag, or commit SHA across plain YAML, Helm, Kustomize, Jsonnet, or custom config management plugins.

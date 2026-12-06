@@ -1,13 +1,13 @@
 A Kubernetes Operator pairs a Custom Resource (CR)—defined by a CustomResourceDefinition (CRD)—with an active controller running inside the cluster that continuously watches custom resources and reconciles the cluster's actual state with your desired state. Where a CRD alone only defines a new API type and stores validated objects in etcd, an Operator encodes operational domain knowledge to automate Day-1 setup and Day-2 lifecycle tasks (such as upgrades, backups, failover, or TLS certificate issuance and renewal) automatically.
 
-Real-Time Use Cases: Why Operators Matter in Production
+## Real-Time Use Cases: Why Operators Matter in Production
 Automated TLS Certificate Lifecycle (cert-manager): Instead of manually generating keys, signing certs, creating Kubernetes Secrets, and tracking expiry dates before outages occur, you declare Issuer and Certificate custom resources—the cert-manager operator issues the cert, writes the TLS Secret, and automatically renews it before expiration.
 
 Stateful Databases & Distributed Systems: Databases, caches, and message brokers need ordered startup, leader election, automated backups/restores, minor/major version upgrades, and storage handling that go beyond a stateless Deployment.
 
 Platform & Infrastructure Automation: Operators such as Prometheus Operator, ArgoCD, and Tigera Operator (which you saw earlier with Calico) reconcile desired configuration into underlying workloads, CRDs, and cluster state continuously.
 
-2. Core Operator Concepts & How They Interlink
+## 2. Core Operator Concepts & How They Interlink
 CRD + Custom Resource (CR): The CRD registers the schema and validation rules; the CR holds the user-declared desired state (spec) and controller-reported observations (status).
 
 Controller & Reconciliation Loop: The controller watches CR create/update/delete events (and re-checks periodically), compares spec against actual cluster/external state, and performs idempotent actions so actual state converges to desired state.

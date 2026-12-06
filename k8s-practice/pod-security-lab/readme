@@ -1,4 +1,4 @@
-1. What Pod Security Actually Is (Plain-English Breakdown)
+## 1. What Pod Security Actually Is (Plain-English Breakdown)
 When a container runs inside a Pod, it is still a Linux process running on your worker node (node01 or controlplane). Without guardrails, a container that gets compromised—or a container written carelessly—could try to:
 
 Run as root (UID 0), making a container escape much more dangerous.
@@ -15,7 +15,7 @@ The Pod / Container securityContext (in your Pod YAML): Describes how this speci
 
 Pod Security Admission (PSA) + Pod Security Standards (PSS) (on the Namespace): Kubernetes checks incoming Pods against a standard (privileged, baseline, or restricted) using namespace labels (enforce, warn, audit). If a Pod violates enforce, kube-apiserver blocks it before it can even schedule.
 
-2. Why hardened-web Passed and permissive-pod Was Blocked
+## 2. Why hardened-web Passed and permissive-pod Was Blocked
 In the earlier example:
 
 secure-app namespace had pod-security.kubernetes.io/enforce: restricted. That is the strictest standard—it requires Pods to follow least-privilege rules (runAsNonRoot: true, allowPrivilegeEscalation: false, capabilities.drop: ["ALL"], and a seccompProfile).
@@ -24,14 +24,14 @@ hardened-web succeeded because it used an unprivileged Nginx image (nginxinc/ngi
 
 permissive-pod was rejected because privileged: true gives container processes near-root access to the host kernel and is forbidden under restricted (and even under baseline).
 
-3. Real-Time Use Cases (Why You Care in Production)
+## 3. Real-Time Use Cases (Why You Care in Production)
 Multi-Team Clusters (dev / staging / prod): Prevents one team's misconfigured or compromised container from weakening node-level security for everyone else on the same node.
 
 Compliance & Audit Readiness: Many security frameworks (like CIS benchmarks or internal DevSecOps policies) require non-root containers, dropped capabilities, and seccomp profiles by default.
 
 Safe Rollout via warn and audit: Before turning on enforce (which blocks Pods), platform teams label namespaces with warn and audit so developers see warnings during kubectl apply and security teams see violations in audit logs without breaking live traffic first.
 
-2. Core Concepts & How They Interlink
+## 2. Core Concepts & How They Interlink
 Pod Security Standards (PSS): Three built-in policy profiles:
 
 privileged: Unrestricted (widest access; use only for system/infrastructure workloads).

@@ -1,11 +1,11 @@
-Why Port Mapping (extraPortMappings) Is Needed in kind
+## Why Port Mapping (extraPortMappings) Is Needed in kind
 
 Isolated container network: Each kind node is a Docker container with its own network namespace. When you run curl on your MacBook, your traffic hits your Mac's network stack, not directly inside the Docker container unless a port mapping forwards it.
 How 80 and 443 connect: Mapping hostPort: 80 -> containerPort: 80 and hostPort: 443 -> containerPort: 443 tells Docker to forward HTTP (80) and HTTPS (443) traffic arriving on 127.0.0.1 into the kind control-plane node where ingress-nginx listens.
 Why ingress-ready=true is set: The kind-specific ingress-nginx manifest uses a nodeSelector (kubernetes.io/os: linux and ingress-ready: "true") so the Ingress controller schedules onto the node that has ports 80 and 443 exposed.
 
 
-Why Your Output Shows LoadBalancer (<pending>) on kind
+## Why Your Output Shows LoadBalancer (<pending>) on kind
 ingress-nginx-controller (TYPE: LoadBalancer): In the manifest you applied, this Service is LoadBalancer with 80:30445/TCP,443:32713/TCP. Because kind runs inside Docker with no AWS/GCP/Azure load balancer controller running by default, EXTERNAL-IP remains <pending>.
 
 ingress-nginx-controller-admission (TYPE: ClusterIP): This second Service is internal-only (ClusterIP on port 443) and backs the validating admission webhook used when creating or updating Ingress objects.

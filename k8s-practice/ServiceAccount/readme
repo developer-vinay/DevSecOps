@@ -1,4 +1,4 @@
-Real-Time Production Scenarios Where ServiceAccount Is Used
+## Real-Time Production Scenarios Where ServiceAccount Is Used
 
 CI/CD Runners & GitOps / Deployment Controllers (e.g., Argo CD, Flux, custom deployers): A deployment automation Pod runs with a dedicated ServiceAccount bound to a Role or ClusterRole that allows managing Deployments, Services, or ConfigMaps—without giving it permission to read Secrets or delete cluster-wide resources.
 
@@ -10,7 +10,7 @@ Private Container Registry Access (imagePullSecrets): A ServiceAccount can attac
 
 Hardening Pods That Don't Need API Access (automountServiceAccountToken: false): Most web/API Pods (like storefront-web or orders-api) never call the Kubernetes API. Disabling token auto-mounting on their ServiceAccount (or Pod) prevents an attacker who compromises the container from finding a Kubernetes API token on disk.
 
-2. Why You Don't Just Use the default ServiceAccount in Real Time
+## 2. Why You Don't Just Use the default ServiceAccount in Real Time
 Every namespace has a default ServiceAccount, and Pods get it automatically if serviceAccountName is omitted:
 
 Shared identity across unrelated apps: If multiple Pods in shop share default, granting a permission to default accidentally gives it to every Pod using default in that namespace.

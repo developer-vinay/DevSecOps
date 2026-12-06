@@ -1,4 +1,4 @@
-1. Why We Copied Only ca.crt (the Root/Cluster CA Public Cert)
+## 1. Why We Copied Only ca.crt (the Root/Cluster CA Public Cert)
 
 In TLS / X.509, verifying a server is different from authenticating a client:
 
@@ -8,7 +8,7 @@ Trust anchor (ca.crt): Contains only the CA's public certificate (never ca.key).
 
 Why kube-root-ca.crt: Kubernetes automatically creates the kube-root-ca.crt ConfigMap containing the cluster's root CA public certificate, giving a quick way to grab that public CA cert into a Secret without logging into a node first.
 
-2.Why x509 Still Failed Even With the Cluster CA (IP SANs)
+## 2. Why x509 Still Failed Even With the Cluster CA (IP SANs)
 
 Even when metrics-server has the right CA certificate:
 

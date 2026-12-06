@@ -1,8 +1,8 @@
 
-Real-Time Scenario: Small orders-api Service Across dev and prod
+## Real-Time Scenario: Small orders-api Service Across dev and prod
 Imagine you maintain a small orders-api service (Deployment + Service + ConfigMap). Both dev and prod share the same base manifests, while environment-specific overlays adjust only what differs (replicas, ConfigMap message, and name prefix/labels).
 
-Step 1: Create the Folder & File Structure from Scratch
+### Step 1: Create the Folder & File Structure from Scratch
 Start by creating kustomize-lab with base/, overlays/dev/, and overlays/prod/ right inside your terminal:
 
 Bash
@@ -20,7 +20,7 @@ Verification: find . -maxdepth 4 | sort shows ./base and ./overlays/dev + ./over
 
 (Note: Kustomize automatically updates name references—such as orders-config inside deployment.yaml—when namePrefix is applied, and note that patches targets orders-config before namePrefix is prefixed onto generated resource names.)
 
-Step 4: Preview, Apply, Verify & Clean Up
+### Step 4: Preview, Apply, Verify & Clean Up
 Bash
 # Create target namespaces
 kubectl create namespace shop-dev --dry-run=client -o yaml | kubectl apply -f -

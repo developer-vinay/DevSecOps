@@ -1,10 +1,10 @@
 
 
-Real-Time Scenario: Locking Down orders-api and a Database in shop
+## Real-Time Scenario: Locking Down orders-api and a Database in shop
 By default, Kubernetes has a flat network where any Pod in any namespace can talk to any other Pod. Suppose an attacker compromises a public-facing or unrelated Pod in the cluster: without a NetworkPolicy, that Pod could directly probe or connect to your orders-api or database Pods on internal ports. Using NetworkPolicy, you enforce zero-trust micro-segmentation so only storefront-web / ingress controllers can reach orders-api, and only orders-api can reach the database.
 
 
-1. Core NetworkPolicy Concepts (and How They Interlink)
+## 1. Core NetworkPolicy Concepts (and How They Interlink)
 Default-Allow Until Selected: A NetworkPolicy only affects Pods matched by spec.podSelector. Once at least one NetworkPolicy selects a Pod for a direction (Ingress or Egress), any traffic not explicitly allowed by a matching policy is denied.
 
 policyTypes (Ingress and Egress):
@@ -26,6 +26,8 @@ Interlink with CNI, Service & Gateway/Ingress: NetworkPolicy is enforced by your
 
 
 
+## NetworkPolicy Ingress vs. Kubernetes Ingress
+
 No—the ingress: field inside a NetworkPolicy is not the same thing as a Kubernetes Ingress resource or Gateway API. Both use the word "ingress" because both deal with incoming traffic, but they work at completely different layers:
 
 Kubernetes Ingress / Gateway API: Layer 7 (HTTP/HTTPS) routing at the edge of the cluster—mapping hostnames and URL paths ([shop.example.com/orders](https://shop.example.com/orders)) to backend Services.
@@ -41,30 +43,30 @@ egress (in NetworkPolicy): Outgoing traffic from the target Pods—such as order
 
 
 
-CALICO
-1. CRDs (CustomResourceDefinitions — e.g., v3_projectcalico_org-v1beta1.yaml)
+## Calico
+### 1. CRDs (CustomResourceDefinitions — e.g., v3_projectcalico_org-v1beta1.yaml)
 Purpose: Teach the Kubernetes API server about new custom resource types that don't exist in vanilla Kubernetes out of the box (such as Calico's Installation, IPPool, and projectcalico.org policy/network resources).
 
 Why it's needed: Without registering the CRDs first, the API server rejects custom manifests with error: resource mapping not found or no matches for kind.
 
-2. Tigera Operator (tigera-operator.yaml)
+### 2. Tigera Operator (tigera-operator.yaml)
 Purpose: Deploys the operator controller (along with its ServiceAccount, RBAC, and Deployment) that watches your Calico custom resources and automates lifecycle management—creating, updating, and cleaning up Calico's components.
 
 Why it's needed: Instead of maintaining dozens of raw YAML manifests by hand or doing manual upgrades, you declare your desired setup and let the operator reconcile the cluster to match it.
 
-3. Calico Custom Resources (custom-resources.yaml — e.g., Installation)
+### 3. Calico Custom Resources (custom-resources.yaml — e.g., Installation)
 Purpose: Provides your cluster-specific configuration to the Tigera Operator—such as the Pod IP pool CIDR, encapsulation mode (VXLAN, BGP, etc.), and whether optional components like Calico's API server are enabled.
 
 Why it's needed: The operator doesn't guess your network settings; applying the Installation resource triggers it to spin up Calico's actual workloads using those parameters.
 
-4. Calico Runtime Components Created by the Operator (calico-system)
+### 4. Calico Runtime Components Created by the Operator (calico-system)
 calico-node (DaemonSet): Runs on every node (controlplane and node01) to configure the CNI plugin, assign Pod IPs, route traffic across nodes, and enforce NetworkPolicy ingress and egress rules at the kernel/data-plane level.
 
 calico-kube-controllers (Deployment): Watches Kubernetes objects (Pods, Namespaces, ServiceAccounts, NetworkPolicies) and keeps Calico's IPAM and policy state aligned with the cluster.
 
 Optional/supporting components (like typha, calico-apiserver, goldmane, whisker): Help scale API/datastore watches on larger clusters, expose Calico APIs, or provide flow/observability features depending on your Installation spec.
 
-How They Fit Together in Order
+### How They Fit Together in Order
 CRDs register the schema with Kubernetes.
 
 Tigera Operator starts watching for Calico custom resources.
