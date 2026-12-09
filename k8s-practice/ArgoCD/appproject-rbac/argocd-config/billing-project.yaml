@@ -1,0 +1,28 @@
+# k8s-practice/ArgoCD/appproject-rbac/argocd-config/billing-project.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: billing-team
+  namespace: argocd
+spec:
+  description: Scoped project for the billing service
+  sourceRepos:
+    - https://github.com/<YOUR_GITHUB_USERNAME>/DevSecOps.git # Only this repo is permitted
+  destinations:
+    - namespace: billing-dev # Only billing-dev namespace is allowed
+      server: https://kubernetes.default.svc # Only local cluster API server is allowed
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace # Allows creating billing-dev if missing
+
+
+
+# # 2. Apply the AppProject first, then the Application
+# kubectl apply -f k8s-practice/ArgoCD/appproject-rbac/argocd-config/billing-project.yaml
+# kubectl apply -f k8s-practice/ArgoCD/appproject-rbac/argocd-config/billing-app.yaml
+
+# # 3. Verify AppProject, Application, and target namespace resources
+# kubectl get appprojects -n argocd
+# kubectl get application billing-api-dev -n argocd
+# kubectl get all -n billing-dev
+# Verification: billing-api-dev shows Synced and Healthy under project: billing-team, and billing-api / billing-api-svc are running in billing-dev.

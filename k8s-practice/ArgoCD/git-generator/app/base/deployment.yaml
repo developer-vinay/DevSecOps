@@ -1,0 +1,25 @@
+
+# Step 2: Create the Base App & Environment Overlays
+# What deployment.yaml does: Defines the shared payments-api Deployment with a default replica count and container port that environment overlays customize.
+
+
+# k8s-practice/ArgoCD/git-generator/app/base/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-api # Shared Deployment name before overlay prefix/namespace transforms
+spec:
+  replicas: 1 # Base replica count overridden per environment overlay
+  selector:
+    matchLabels:
+      app: payments-api # Matches Pod template labels below
+  template:
+    metadata:
+      labels:
+        app: payments-api # Pod label selected by Deployment and Service
+    spec:
+      containers:
+        - name: payments-api # Application container name
+          image: nginx:1.27.3-alpine # Base image used for lab testing
+          ports:
+            - containerPort: 80 # Port exposed inside the container

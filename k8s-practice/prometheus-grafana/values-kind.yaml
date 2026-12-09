@@ -1,0 +1,67 @@
+grafana:
+  admin:
+    existingSecret: "grafana-admin-credentials"
+    userKey: "admin-user"
+    passwordKey: "admin-password"
+  persistence:
+    enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 24h
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+
+
+# # 1. Verify your kind cluster is reachable
+# kubectl get nodes
+
+# # 2. Add and update prometheus-community chart repository
+# helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+# helm repo update
+
+# Grafana was installed automatically because kube-prometheus-stack includes Grafana as a default sub-chart alongside Prometheus, Alertmanager, node-exporter, and kube-state-metrics. The grep filter only hid Grafana lines in that one verification command—it did not skip installing Grafana.
+
+# Here is how Grafana gets installed in that command, and how you access both Grafana and Prometheus on your kind cluster.
+
+# # 3. Create monitoring namespace and install kube-prometheus-stack
+# kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
+# helm upgrade --install kps prometheus-community/kube-prometheus-stack \
+ #  -n monitoring \
+ #  -f values-kind.yaml
+
+# # 4. Wait for Pods and inspect Services
+# kubectl get pods -n monitoring
+# kubectl get svc -n monitoring
+
+
+# Verification: kubectl get pods -n monitoring shows prometheus-kps-kube-prometheus-sta-prometheus-0, alertmanager-..., kube-state-metrics-..., node-exporter-..., and the Grafana Pod reaching Running / Ready.
+
+# Step 3: Access Grafana & Prometheus Locally (port-forward)
+# Because kind runs inside Docker, port-forward is the fastest way to open both UIs locally:
+
+# Bash
+# # Terminal 1: Forward Grafana (open http://localhost:3000, user: admin, pass: AdminLabPassword123!)
+# kubectl port-forward -n monitoring svc/kps-grafana 3000:80
+
+# # Terminal 2: Forward Prometheus UI (open http://localhost:9090)
+# kubectl port-forward -n monitoring svc/kps-kube-prometheus-sta-prometheus 9090:9090
+
+# In Prometheus (http://localhost:9090), check Status $\rightarrow$ Targets to see live scrape targets (node-exporter, kube-state-metrics, kubelet, apiserver). In Grafana (http://localhost:3000), open Dashboards to browse pre-installed Kubernetes cluster and node dashboards already wired to Prometheus.
+# Step 4: Clean Up When Done
+# Bash
+# helm uninstall kps -n monitoring
+# # kubectl delete namespace monitoring
+
+
+
+# How Companies Use This in Real Time (With ArgoCD & Helm)
+# GitOps Delivery via ArgoCD: Instead of running helm install manually on shared clusters, platform teams commit Chart.yaml / values-prod.yaml (or an ArgoCD Application pointing to prometheus-community/kube-prometheus-stack) to Git. ArgoCD reconciles changes automatically, giving audit history, drift detection, and easy rollbacks.
+
+# App Instrumentation via ServiceMonitor: Application teams expose /metrics on a port (for example, :8080/metrics) and deploy a ServiceMonitor matching their Service labels so Prometheus begins scraping new microservices automatically.
+
+# Incident Triage & Capacity Planning: Teams use Prometheus alerting rules + Alertmanager for high error rates, CrashLoopBackOff, or node pressure, and Grafana dashboards to inspect latency spikes, right-size CPU/memory requests, and correlate incidents with recent ArgoCD deployments.

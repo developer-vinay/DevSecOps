@@ -1,0 +1,6 @@
+# k8s-practice/ArgoCD/git-generator/app/base/kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml # Includes base Deployment
+  - service.yaml # Includes base Service

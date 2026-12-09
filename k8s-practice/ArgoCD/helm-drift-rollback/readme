@@ -1,0 +1,73 @@
+# What Is Helm in Argo CD — and How Do Drift & Rollback Work?
+
+## How Argo CD Uses Helm
+When you point an Argo CD Application at a Helm chart, Argo CD does not run helm install or helm upgrade. Instead, the argocd-repo-server runs helm template behind the scenes to render plain Kubernetes YAML from your chart + values.yaml, and then Argo CD applies and tracks those Kubernetes objects directly.
+
+Why this matters: You will not see the release listed if you run helm list in the cluster—Argo CD owns the lifecycle, diffing, drift detection, and sync history instead of Helm.
+
+Environment Overrides: You can keep one chart and pass different values files (for example, values-dev.yaml vs. values-prod.yaml) or inline parameters per environment.
+
+## How Drift & Rollback Work in Production
+Drift: Happens when someone changes a live cluster resource manually (for example, kubectl scale or kubectl edit). With selfHeal: true, Argo CD detects the diff and reverts the cluster back to Git automatically.
+
+Rollback (Git Revert vs. Manual Rollback):
+
+GitOps way (recommended when automated sync is enabled): Run git revert <bad-commit> and push. Argo CD sees the new commit and smoothly rolls the cluster back to the previous working state.
+
+Manual Argo CD rollback (argocd app rollback): Works when auto-sync is disabled. If auto-sync is enabled, Argo CD will disable auto-sync on rollback or immediately try to re-sync back to the latest Git commit—which is why real-world teams roll back via Git.
+
+
+## Real-World Use Cases
+Deploying Third-Party Add-Ons: Platform teams deploy cert-manager, ingress-nginx, kube-prometheus-stack, or external-secrets by referencing the upstream Helm chart and keeping only their custom values.yaml in Git.
+
+Standardizing Internal Microservices: Companies maintain one shared internal Helm chart and give each microservice its own values-dev.yaml and values-prod.yaml.
+
+Fast, Auditable Incident Recovery: When a bad image tag or broken config ships to production, reverting the single commit in Git rolls back the cluster cleanly and leaves a full audit trail.
+
+## Create the Argo CD Application
+
+`argocd-app/catalog-helm-app.yaml` points Argo CD at this chart, applies `values-prod.yaml` over `values.yaml`, and deploys the rendered resources into the `catalog-prod` namespace. Argo CD renders Helm templates; it does not create a Helm release with `helm install`.
+
+## Push, Apply, and Test Drift
+
+Run these commands from the repository root:
+
+```bash
+git add k8s-practice/ArgoCD/helm-drift-rollback
+git commit -m "Add Argo CD Helm drift and rollback lab"
+git push origin main
+
+kubectl apply -f k8s-practice/ArgoCD/helm-drift-rollback/argocd-app/catalog-helm-app.yaml
+kubectl get application catalog-api-helm -n argocd
+kubectl get all -n catalog-prod
+```
+
+The chart name is `catalog-api` and the Helm release name is `catalog-prod`, so the Deployment is named `catalog-prod-catalog-api`. Test `selfHeal` by scaling it manually; Argo CD should restore the desired replica count from Git:
+
+```bash
+kubectl scale deployment/catalog-prod-catalog-api -n catalog-prod --replicas=4
+sleep 10
+kubectl get deployment/catalog-prod-catalog-api -n catalog-prod
+```
+
+## Practice a Git Rollback
+
+Temporarily change the image tag in `values-prod.yaml` to a nonexistent tag, then commit and push that change:
+
+```bash
+git add k8s-practice/ArgoCD/helm-drift-rollback/values-prod.yaml
+git commit -m "Simulate broken image tag in prod"
+git push origin main
+kubectl get pods -n catalog-prod
+```
+
+Revert the bad commit and push the revert. Argo CD will sync the previous image tag from Git:
+
+```bash
+git revert HEAD --no-edit
+git push origin main
+kubectl get pods -n catalog-prod
+kubectl get application catalog-api-helm -n argocd
+```
+
+When healthy, the Application should be `Synced` and `Healthy` with two replicas. `helm list -n catalog-prod` should be empty because Argo CD uses Helm to render manifests rather than install a Helm release.

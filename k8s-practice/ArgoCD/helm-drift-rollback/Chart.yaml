@@ -1,0 +1,7 @@
+# k8s-practice/ArgoCD/helm-drift-rollback/Chart.yaml
+apiVersion: v2
+name: catalog-api
+description: Simple Helm chart for Argo CD drift and rollback lab
+type: application
+version: 0.1.0
+appVersion: "1.27.3"

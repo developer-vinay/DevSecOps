@@ -1,0 +1,60 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: catalog-api-helm
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/developer-vinay/DevSecOps.git
+    targetRevision: main
+    path: k8s-practice/ArgoCD/helm-drift-rollback
+    helm:
+      releaseName: catalog-prod
+      valueFiles:
+        - values.yaml
+        - values-prod.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: catalog-prod
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+
+# Lab commands (run from the repository root):
+#
+# 1. Commit and push the chart and Application:
+# git add k8s-practice/ArgoCD/helm-drift-rollback
+# git commit -m "Add Argo CD Helm drift and rollback lab"
+# git push origin main
+#
+# 2. Apply the Application and verify its status and workload:
+# kubectl apply -f k8s-practice/ArgoCD/helm-drift-rollback/argocd-app/catalog-helm-app.yaml
+# kubectl get application catalog-api-helm -n argocd
+# kubectl get deployment,service,pods -n catalog-prod
+# Expected: Synced/Healthy Application and 2 desired Deployment replicas.
+#
+# 3. Test self-healing by changing the live replica count:
+# kubectl scale deployment/catalog-prod-catalog-api -n catalog-prod --replicas=4
+# kubectl get deployment/catalog-prod-catalog-api -n catalog-prod --watch
+# Expected: Argo CD restores the Deployment to 2 replicas.
+#
+# 4. Practice a Git rollback:
+# Change image.tag in k8s-practice/ArgoCD/helm-drift-rollback/values-prod.yaml
+# to a nonexistent tag, then commit and push:
+# git add k8s-practice/ArgoCD/helm-drift-rollback/values-prod.yaml
+# git commit -m "Simulate broken image tag in prod"
+# git push origin main
+# kubectl get pods -n catalog-prod
+#
+# Revert the bad commit and verify recovery:
+# git revert HEAD --no-edit
+# git push origin main
+# kubectl get pods -n catalog-prod
+# kubectl get application catalog-api-helm -n argocd
+# kubectl get deployment/catalog-prod-catalog-api -n catalog-prod
+# helm list -n catalog-prod
+# Expected: Synced/Healthy, 2 replicas running, and no Helm release listed.

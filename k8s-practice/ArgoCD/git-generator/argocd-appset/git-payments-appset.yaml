@@ -1,0 +1,34 @@
+# k8s-practice/ArgoCD/git-generator/argocd-appset/git-payments-appset.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: payments-api-git-envs # Name of the ApplicationSet resource
+  namespace: argocd # Argo CD control-plane namespace
+spec:
+  goTemplate: true # Enables Go template syntax using {{ ... }}
+  goTemplateOptions: ["missingkey=error"] # Fails clearly if a template variable is missing
+  generators:
+    - git:
+        repoURL: https://github.com/<YOUR_GITHUB_USERNAME>/DevSecOps.git # Repo scanned by Git generator
+        revision: main # Branch scanned for overlay folders
+        directories:
+          - path: k8s-practice/ArgoCD/git-generator/app/overlays/* # Matches each env folder (dev, qa)
+  template:
+    metadata:
+      name: "payments-api-{{ .path.basename }}" # Generates payments-api-dev and payments-api-qa
+      namespace: argocd
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/<YOUR_GITHUB_USERNAME>/DevSecOps.git
+        targetRevision: main
+        path: "{{ .path.path }}" # Exact overlay folder path discovered in Git
+      destination:
+        server: https://kubernetes.default.svc # Target kind cluster
+        namespace: "payments-{{ .path.basename }}" # Maps dev -> payments-dev, qa -> payments-qa
+      syncPolicy:
+        automated:
+          prune: true # Removes resources deleted from Git
+          selfHeal: true # Reverts manual cluster drift back to Git state
+        syncOptions:
+          - CreateNamespace=true # Creates payments-dev / payments-qa namespaces automatically

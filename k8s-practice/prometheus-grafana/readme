@@ -1,0 +1,77 @@
+
+Prometheus collects, stores, and queries numeric time-series metrics using a pull-based scraping model, while Grafana queries Prometheus (and other data sources) to visualize trends, build dashboards, and route alerts. Together, they give platform and application teams continuous visibility into cluster health, service performance, and reliability after deploying workloads with Kubernetes, Helm, and ArgoCD.
+
+
+
+
+1. Core Prometheus Concepts
+Time-Series Data & Labels: Prometheus stores numeric samples tagged with a metric name, timestamp, and key-value labels (for example, http_requests_total{method="POST",status="500"}). Labels let you filter, group, and aggregate across pods, namespaces, and nodes.
+
+Metric Types:
+
+Counter: Cumulative value that only increases or resets to zero on restart (such as total HTTP requests or total pod restarts).
+
+Gauge: Value that can go up or down at any point (such as current memory in use, active goroutines, or queue depth).
+
+Histogram: Samples observations (such as request latency or response size) into configurable buckets plus total sum and count, enabling percentile calculations (p95, p99).
+
+Summary: Tracks observations over a sliding window and can report client-side quantiles, though histograms are preferred in Kubernetes when aggregating across multiple pods.
+
+Pull Model & Service Discovery: Instead of apps pushing continuously to a central collector, Prometheus scrapes HTTP /metrics endpoints on a schedule. In Kubernetes, service discovery automatically tracks pods, services, and nodes as they scale or reschedule.
+
+Exporters & Instrumentation:
+
+Node Exporter: Exposes Linux host and hardware metrics (CPU, disk I/O, network, filesystem).
+
+kube-state-metrics: Exposes Kubernetes object state (such as desired vs. ready replicas, pod phase, or job status).
+
+Application / Third-Party Exporters: Apps expose /metrics via client libraries, while databases or brokers (such as PostgreSQL, Redis, or Kafka) often use dedicated exporters.
+
+PromQL (Prometheus Query Language): Query language for rate calculations, aggregations, label matching, and ratio math.
+
+Recording Rules, Alerting Rules & Alertmanager: Recording rules precompute expensive PromQL queries into new time series. Alerting rules evaluate conditions continuously and send firing alerts to Alertmanager, which handles grouping, deduplication, silences, and routing to Slack, PagerDuty, email, or webhooks.
+
+Pushgateway & Remote Storage: Pushgateway lets short-lived batch jobs expose metrics before exiting. Because local Prometheus storage is tuned for recent data and single-node operation, production clusters often add remote storage or federation (such as Thanos, Cortex, Mimir, or VictoriaMetrics) for long-term retention and multi-cluster scale.
+
+2. Core Grafana Concepts
+Data Sources: Connectors that point Grafana at backends such as Prometheus, Loki (logs), Tempo (traces), SQL databases, or cloud monitoring APIs.
+
+Dashboards & Panels: Dashboards organize visual panels—time-series graphs, stat cards, tables, gauges, logs, and heatmaps—into views for on-call engineers, SREs, and leadership.
+
+Variables (Templating): Dropdown filters (such as cluster, namespace, service, or pod) that dynamically update all panels in a dashboard.
+
+Annotations: Event markers overlaid on graphs (such as an ArgoCD sync, Helm release upgrade, or incident window) so engineers can correlate metric shifts with changes.
+
+Alerting & Drilldowns: Grafana supports unified alert rules and notification routing alongside Prometheus/Alertmanager, and lets engineers jump from a spike on a graph into related logs or traces.
+
+
+
+1. Prometheus Components & How They ConnectPrometheus is not just one binary—it is a set of collection, state, evaluation, and notification pieces:
+
+Prometheus Server: Scrapes /metrics endpoints over HTTP on a schedule, stores time-series samples in its local TSDB (time-series database), evaluates recording/alerting rules, and serves PromQL queries.
+
+Service Discovery / ServiceMonitor / PodMonitor: In kube-prometheus-stack, the Prometheus Operator watches Kubernetes custom resources (ServiceMonitor, PodMonitor) and dynamically generates scrape targets as Pods and Services appear or scale.
+
+Exporters:Node Exporter (runs as a DaemonSet on every node): Collects host/OS/hardware metrics (CPU, disk, network, memory).
+
+kube-state-metrics: Watches the Kubernetes API server and exposes object-state metrics (Deployment replicas, Pod phases, CrashLoopBackOff counts).
+
+Application & Third-Party Exporters: Expose app or database metrics (HTTP latency histograms, queue depth, SQL stats) on /metrics.
+
+Alertmanager: Receives firing alerts from Prometheus Server, deduplicates/groups them, handles silences, and routes notifications to Slack, PagerDuty, email, or webhooks.Optional 
+
+Scaling / Retention Add-ons: Pushgateway (for short-lived batch jobs) and remote-write backends like Mimir, Thanos, or VictoriaMetrics when teams need long retention or multi-cluster aggregation.
+
+Connection flow:Targets (/metrics: Node Exporter, kube-state-metrics, cAdvisor/Kubelet, Apps) $\rightarrow$ Prometheus Server (scrapes & stores TSDB) $\rightarrow$ Alerting Rules $\rightarrow$ Alertmanager $\rightarrow$ Slack / PagerDuty.
+
+2. Grafana Components & How They ConnectGrafana is a visualization and observability UI layer that sits on top of data sources rather than scraping targets directly:
+
+Grafana Web Server & Backend Engine: Serves the UI/HTTP API, runs query runner workers against configured data sources, evaluates unified alerts (if enabled), and manages users/orgs/permissions.
+
+Data Sources: Configured connections (such as Prometheus, Loki for logs, Tempo for traces) that translate dashboard panel queries into backend requests (like PromQL).
+
+Dashboards, Panels & Variables: JSON-defined visual views (time-series graphs, stat cards, tables, heatmaps) with template variables (cluster, namespace, pod) for filtering.
+
+Annotations & Alerting: Overlays deployment/sync markers on charts and dispatches alert notifications via contact points.
+
+Database (SQLite / PostgreSQL / MySQL): Stores Grafana's own metadata—dashboards, folders, users, playlists, and alert rules (not raw time-series metrics).Connection flow:Browser / Engineer $\rightarrow$ Grafana UI & Query Engine $\rightarrow$ PromQL / API queries $\rightarrow$ Prometheus Server (or Loki/Tempo/SQL).

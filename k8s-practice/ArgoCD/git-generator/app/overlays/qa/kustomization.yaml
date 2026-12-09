@@ -1,0 +1,15 @@
+# k8s-practice/ArgoCD/git-generator/app/overlays/qa/kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: payments-qa # Target namespace for qa resources
+namePrefix: qa- # Prefix added to qa object names
+resources:
+  - ../../base # Pulls shared base Deployment and Service
+patches:
+  - target:
+      kind: Deployment
+      name: payments-api
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2 # 2 replicas for qa environment

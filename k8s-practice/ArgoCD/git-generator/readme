@@ -1,0 +1,20 @@
+# Git-Generator ApplicationSet (Dynamic Multi-App Generation)
+
+## What This Lab Is About & Why Companies Use It
+In Lab 1 and the list generator example, you either wrote one Application per environment or hardcoded a list of items inside the ApplicationSet. In real-world teams with many microservices or environments, maintaining static lists gets tedious.
+
+A Git directory generator in an ApplicationSet scans a folder structure in your Git repository (for example, apps/<service>/overlays/<env>) and automatically creates an Argo CD Application for each matching folder. Add a new overlay folder and push to Git—Argo CD creates the matching Application automatically; delete an overlay folder—Argo CD removes the generated Application and prunes its resources.
+
+
+
+
+## Create the `git-generator` Folder Structure
+
+This creates a shared Kustomize base, dev and qa overlays, and an ApplicationSet directory under `ArgoCD/git-generator`. Run it from the `k8s-practice` directory:
+
+```bash
+mkdir -p ArgoCD/git-generator/app/base \
+         ArgoCD/git-generator/app/overlays/dev \
+         ArgoCD/git-generator/app/overlays/qa \
+         ArgoCD/git-generator/argocd-appset
+```

@@ -1,0 +1,95 @@
+# k8s-practice/ArgoCD/appproject-rbac/argocd-config/rbac-example.yaml
+
+# argocd-rbac-cm is discovered because Argo CD hardcodes that name, not because Kubernetes links the ConfigMap to a Pod or Application.
+
+# The normal Helm manifest installs an Argo CD ConfigMap named argocd-rbac-cm. Argo CD components, typically argocd-server and argocd-application-controller, look for that fixed name in the argocd namespace.
+
+# Argo CD watches Kubernetes changes and reloads the RBAC rules. The policy is in this ConfigMap.
+
+# This is an Argo CD convention, unlike a Pod mount:
+
+# Kubernetes RBAC: attached through RoleBinding or ClusterRoleBinding
+# Argo CD RBAC: associated with the fixed argocd-rbac-cm ConfigMap
+# AppProject: attached through spec.project in the billing Application
+
+
+
+# How Real-World Companies Structure Argo CD RBAC
+# In production, companies rarely manage individual usernames inside argocd-rbac-cm. Instead, they follow a standard pattern:
+
+# SSO + Identity Provider Groups: Argo CD connects to an identity provider (such as Okta, Entra ID/Azure AD, Google Workspace, or GitHub/Dex) using OIDC/SSO, passing team group claims (like billing-devs or platform-admins).
+
+# Least-Privilege Default: policy.default: role:readonly ensures any authenticated employee starts with view-only access and cannot accidentally change production apps.
+
+# Team / Project Scoped Roles: Each team gets permissions scoped to its own AppProject (<project>/*), so billing-devs can sync billing-team/* apps without touching payments-team/* or orders-team/*.
+
+# Platform / Admin Role for Control Plane: A small platform team gets permissions to manage projects, applicationsets, clusters, and repositories, while role:admin or the built-in admin account is tightly restricted.
+
+# deny Rules for High-Risk Actions: Teams often add explicit deny rules (for example, blocking delete on applications in production projects), because deny takes precedence over allow on matching rules.
+
+# 3. Expanded rbac-example.yaml for Real-World Roles
+# What this updated rbac-example.yaml does: Keeps role:readonly as the default for everyone, gives role:billing-deployer sync/override access inside billing-team/* (while denying delete), gives role:platform-maintainer permission to create/update applicationsets and projects, and maps SSO/team groups via g, ... lines.
+
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+  namespace: argocd
+data:
+  policy.default: role:readonly # Safe fallback for all authenticated users without explicit grants
+  policy.csv: |
+    # 1. Billing team viewer: read-only inside billing-team project
+    p, role:billing-viewer, applications, get, billing-team/*, allow
+    p, role:billing-viewer, logs, get, billing-team/*, allow
+
+    # 2. Billing team deployer: can view & sync billing-team apps, cannot delete them
+    p, role:billing-deployer, applications, get, billing-team/*, allow
+    p, role:billing-deployer, applications, sync, billing-team/*, allow
+    p, role:billing-deployer, logs, get, billing-team/*, allow
+    p, role:billing-deployer, applications, delete, billing-team/*, deny
+
+    # 3. Platform maintainer: can manage ApplicationSets and AppProjects
+    p, role:platform-maintainer, applicationsets, get, */*, allow
+    p, role:platform-maintainer, applicationsets, create, */*, allow
+    p, role:platform-maintainer, applicationsets, update, */*, allow
+    p, role:platform-maintainer, projects, get, *, allow
+    p, role:platform-maintainer, projects, update, *, allow
+
+    # 4. Map external/SSO groups to Argo CD roles
+    g, billing-viewers, role:billing-viewer
+    g, billing-devs, role:billing-deployer
+    g, platform-engineers, role:platform-maintainer
+
+
+
+# 1. AppProject vs. RBAC (Simple Difference)
+# AppProject = What the app can touch (allowed Git repos, target clusters/namespaces, and allowed Kubernetes resource types).
+
+# RBAC = What the person/group can do inside Argo CD (can Alice get or sync an app, or delete it?).
+
+# Both work together: even if an AppProject allows deploying to payments-dev, an engineer without sync permission in RBAC won't be allowed to trigger a sync.
+
+# 2. How Argo CD RBAC Rules Are Written (policy.csv)
+# In Argo CD, RBAC rules live in the argocd-rbac-cm ConfigMap inside the argocd namespace. Most rules follow a simple pattern:
+
+# p line (Permission rule):
+# p, <role-or-subject>, <resource>, <action>, <object>, <allow/deny>
+
+# Example: p, role:app-deployer, applications, sync, payments-proj/*, allow
+
+# Meaning: Anyone with role:app-deployer is allowed to sync applications inside payments-proj.
+
+# g line (Group / User mapping):
+# g, <user-or-sso-group>, <role>
+
+# Example: g, payments-team, role:app-deployer
+
+# Meaning: Members of the payments-team group get the role:app-deployer role.
+
+# policy.default:
+
+# Example: policy.default: role:readonly
+
+# Meaning: By default, logged-in users only have read-only access unless given a higher role.
+

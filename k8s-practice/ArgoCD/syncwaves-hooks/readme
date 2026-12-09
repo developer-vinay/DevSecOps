@@ -1,0 +1,71 @@
+It is about ordering how Kubernetes resources get applied and running temporary tasks before/after main deployment during an Argo CD sync.
+
+In short:
+
+Sync Waves decide what order normal resources are created in.
+
+Hooks run one-off tasks (like checks, migrations, or smoke tests) at specific points in the sync lifecycle and clean them up afterward.
+
+1. What Are Sync Waves? (Simple Explanation)
+Normally, when Argo CD syncs an app, it applies everything together. Sometimes that causes problems—for example, an app starts before its config or prerequisite resource is ready.
+
+Sync Waves let you assign a number (using argocd.argoproj.io/sync-wave) to resources so Argo CD applies them in numerical order:
+
+Lower numbers run first (for example, -1 runs before 0, and 0 runs before 1).
+
+If no wave number is set, the resource defaults to 0.
+
+Argo CD waits for resources in an earlier wave to become healthy/ready before moving on to the next wave.
+
+2. What Are Hooks? (Simple Explanation)
+A Hook is a task (most commonly a Kubernetes Job) that Argo CD runs at a specific stage of a sync rather than keeping it around as a long-running app.
+
+Common hook phases:
+
+PreSync: Runs before the main app resources (Deployment, Service, etc.) are synced.
+
+Sync: Runs during the main sync phase.
+
+PostSync: Runs after the main app resources are synced and healthy.
+
+SyncFail: Runs only if the sync fails (useful for failure alerts or cleanup).
+
+And because a Job creates Pods that finish and exit, hook-delete-policy tells Argo CD when to delete that hook Job—for example, HookSucceeded deletes it once it succeeds so your cluster does not fill up with old completed Jobs.
+
+Real-World Use Cases
+Companies use sync waves and hooks whenever release order or pre/post checks matter:
+
+Database Schema Migrations Before New Code:
+Run a PreSync migration Job to update database tables before the new API Deployment (Sync / wave 0) starts serving traffic with the new code.
+
+Prerequisites & Config Ready First:
+Put shared ConfigMaps or prerequisite resources in wave -1 and main workloads in wave 0 so the app has its configuration in place right away.
+
+Post-Deploy Smoke Tests / Verification:
+Run a PostSync Job after the Deployment rolls out to verify an endpoint or health check before considering the release complete.
+
+Automatic Cleanup of One-Off Jobs:
+Use hook-delete-policy: HookSucceeded so successful migration or test Jobs disappear automatically instead of cluttering namespaces.
+
+
+
+A ConfigMap holds configuration data (key-value pairs/files) that stays in the cluster as a permanent object, while a Job runs a one-off executable container task (a command/script that runs and exits) at a specific hook point in the sync lifecycle. They look similar in that snippet only because both are placed in the same YAML file and appear before the Deployment—but they do completely different jobs.
+
+1. Exact Order When Argo CD Syncs That File
+In Argo CD, Hooks (PreSync, Sync, PostSync, SyncFail) and Sync Waves (argocd.argoproj.io/sync-wave, default 0) work together like this:
+
+PreSync hook (lab2-presync-check Job): Runs before the main Sync phase resources are applied. Because it has hook-delete-policy: HookSucceeded, Argo CD deletes the Job after it completes successfully.
+
+Main Sync phase — Wave -1 (lab2-config ConfigMap): Created during the main sync in wave -1 (before wave 0). It stays in wave-lab as a ConfigMap so lab2-web Pods can read APP_ENV="kind-lab2" via envFrom / configMapRef.
+
+Main Sync phase — Wave 0 (lab2-web Deployment): Created after wave -1 finishes. Its Pods start with APP_ENV already available from lab2-config.
+
+PostSync hook (lab2-postsync-smoke Job): Runs after the main Sync phase resources are applied, then is cleaned up because of HookSucceeded.
+
+
+3. How Companies Use Them in Real World
+ConfigMap + Sync Wave -1: A team updates app settings or feature flags in a ConfigMap and puts it in wave -1 so the ConfigMap is in place before wave 0 Deployments/services roll out.
+
+PreSync Hook Job: A team runs a database schema migration or pre-flight check script before the new API Deployment starts serving traffic with updated code. If the migration Job fails, the rollout stops before breaking live traffic.
+
+PostSync Hook Job: A team runs a smoke test or verification check after the new Deployment is rolled out to confirm health before treating the release as complete.

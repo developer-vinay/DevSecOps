@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: lab2-waves-hooks
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/<YOUR_GITHUB_USERNAME>/DevSecOps.git
+    targetRevision: main
+    path: k8s-practice/ArgoCD/syncwaves-hooks
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: wave-lab
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+
+
+# # 1. Push Lab 2 files to GitHub
+# git add k8s-practice/ArgoCD/syncwaves-hooks
+# git commit -m "Add Argo CD Lab 2 sync waves and hooks"
+# git push origin main
+
+# # 2. Apply the Application and watch sync + hook Jobs
+# kubectl apply -f k8s-practice/ArgoCD/syncwaves-hooks/app.yaml
+# kubectl get applications -n argocd -w
+# In a second terminal, check the resources in wave-lab:
+
+# Bash
+# kubectl get all,cm -n wave-lab
+# Verification: The Application reaches Synced and Healthy, lab2-config and lab2-web exist in wave-lab, and succeeded hook Jobs with HookSucceeded are cleaned up rather than lingering as stray Pods.

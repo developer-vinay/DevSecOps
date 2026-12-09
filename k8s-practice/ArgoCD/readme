@@ -15,6 +15,23 @@ API Server: Powers the Web UI, argocd CLI, and API integrations; handles authent
 
 Redis & Dex (Optional): Redis caches Git/manifest data for performance, while Dex helps integrate external SSO/OIDC identity providers.
 
+
+
+**Core Argo CD Topics Covered in Your Notebook**
+GitOps Fundamentals & Architecture: Pull-based GitOps model using Git as the single source of truth, argocd-application-controller (sync, health, drift detection, selfHeal, prune), argocd-repo-server (cloning repos and rendering manifests), and API server/UI/CLI/RBAC.
+
+Installation & Topologies: Installing Argo CD on a kind cluster via official manifests or Helm (values.yaml), single vs. multi-cluster/HA setups, and kubectl port-forward access.
+
+Application & ApplicationSet: Managing a single source-to-destination mapping with Application, versus generating multiple Application resources automatically via ApplicationSet (such as list and git directory generators) across environment folders (dev, qa, prod) and namespaces.
+
+Sync Waves, Hooks & Lifecycle Policies: Ordering resources with argocd.argoproj.io/sync-wave, running PreSync / PostSync / SyncFail Job hooks with hook-delete-policy, and configuring automated sync (prune, selfHeal, CreateNamespace=true).
+
+AppProject & RBAC Isolation: Scoping allowed sourceRepos, destinations, and resource rules with AppProject, paired with RBAC policies (argocd-rbac-cm / project roles).
+
+Kustomize, Helm, Drift & Rollbacks: Rendering Kustomize overlays and Helm charts (helm template + values files), handling drift/selfHeal, avoiding plaintext secrets in Git (External Secrets, Sealed Secrets, SOPS), and rolling back via git revert.
+
+Progressive Delivery (Argo Rollouts): Pairing Argo CD with Argo Rollouts (kind: Rollout) for Blue/Green and Canary rollout strategies.
+
 ## Deployment Topologies
 Single Instance: One central Argo CD instance managing multiple clusters—great for unified visibility and ApplicationSet cluster generators.
 

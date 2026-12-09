@@ -1,0 +1,21 @@
+# k8s-practice/ArgoCD/appproject-rbac/argocd-config/billing-app.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: billing-api-dev
+  namespace: argocd
+spec:
+  project: billing-team # Binds this Application to the billing-team AppProject guardrails
+  source:
+    repoURL: https://github.com/<YOUR_GITHUB_USERNAME>/DevSecOps.git
+    targetRevision: main
+    path: k8s-practice/ArgoCD/appproject-rbac/app
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: billing-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

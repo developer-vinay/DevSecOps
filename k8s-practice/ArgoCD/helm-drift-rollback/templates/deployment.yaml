@@ -1,0 +1,22 @@
+# k8s-practice/ArgoCD/helm-drift-rollback/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-catalog
+  labels:
+    app: {{ .Release.Name }}-catalog
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-catalog
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-catalog
+    spec:
+      containers:
+        - name: catalog-api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          ports:
+            - containerPort: 80
