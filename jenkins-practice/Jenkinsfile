@@ -1,0 +1,19 @@
+pipeline {
+    agent any
+
+    triggers {
+        githubPush()
+    }
+
+    stages {
+        stage('Jenkins Folder Changes') {
+            when {
+                changeset "jenkins/**"
+            }
+            steps {
+                echo "Changes detected in jenkins/ folder!"
+                sh 'ls -la jenkins/ || true'
+            }
+        }
+    }
+}
